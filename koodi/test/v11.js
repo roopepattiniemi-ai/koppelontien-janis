@@ -950,7 +950,7 @@ t('haavakko: pako, veri, koira, lopetus ja synkka', () => {
   assert.equal(g.haukku, 'seisonta');
   assert.equal(haava.alive, true, 'koira ei lopeta');
   assert.equal(haava.verelta, true);
-  assert.equal(haukkuAaniHaava('seisonta', 'ajokoira', 0), 'sfx_koira_ylosotto');
+  assert.equal(haukkuAaniHaava('seisonta', 'ajokoira', 0), 'sfx_koira_seisonta');
   const jälki = gpsTapahtuma(null, 'verijäljellä');
   assert.equal(jälki.teksti, 'Koira verijäljellä');
   assert.deepEqual(jälki.aanet, ['sfx_gps_piippaus']);

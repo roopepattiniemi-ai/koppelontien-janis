@@ -45,3 +45,5 @@ CC BY -lisenssin Freesound-äänet (Benboncan 65888, Pierre Grandjean 125974, Yl
 | jälkikäsittely | SoX (GPL-2.0+), FFmpeg (LGPL/GPL), numpy (BSD) | – |
 | musiikki_aloitus (generoi_aloitus.py) | tuuli: Gravity Sound; ajohaukku: Benboncan, Freesound 65888; melodia FluidR3_GM | CC BY 4.0 (Gravity Sound, Benboncan); FluidR3_GM MIT |
 Musiikki ja tekstit on sävelletty ja kirjoitettu itse, eikä niissä ole ulkoisia sämplejä (poikkeus: musiikki_aloitus käyttää yllä mainittuja CC BY -äänitteitä). Myös baarin taustaäänet ovat synteesiä, ja nauru tehtiin Piperillä.
+
+- Koiran seisontahaukku (sfx_koira_seisonta): "Distant Foxhunt" by Benboncan (https://freesound.org/s/65888/), CC BY 4.0, muokattu.

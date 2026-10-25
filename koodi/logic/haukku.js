@@ -28,7 +28,7 @@ export function haukkuSavel(rotu) { return rotu === 'terrieri' ? 1.5 : 1; }
 export function haukkuAani(tila, rotu, n = 0) {
   if (!tila) return null;
   if (tila === 'epavarma' || tila === 'vingahdus') return 'sfx_koira_vinkuu';
-  if (tila === 'seisonta') return rotu === 'terrieri' ? 'sfx_koira_haukku_1' : 'sfx_koira_ylosotto';
+  if (tila === 'seisonta') return rotu === 'terrieri' ? 'sfx_koira_haukku_1' : 'sfx_koira_seisonta';
   if (rotu === 'terrieri') return 'sfx_koira_haukku_' + (1 + (Math.abs(n | 0) % 3));
   if (tila === 'nako') return 'sfx_koira_ajo_tiivis';
   return (n & 1) ? 'sfx_koira_ajo_harva' : 'sfx_koira_haukku_' + (4 + (Math.abs(n | 0) % 3));
