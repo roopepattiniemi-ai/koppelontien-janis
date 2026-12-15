@@ -150,27 +150,87 @@ for(let i=0;i<nTahti;i++){const th=tahtiR()*Math.PI*2,ph=Math.acos(0.12+tahtiR()
 const tahdet=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(tahtiPos,3)),new THREE.PointsMaterial({color:0xdfe7ff,size:laatu==='matala'?1.4:1.8,sizeAttenuation:false,fog:false}));
 tahdet.frustumCulled=false;window._sky.add(tahdet);tahdet.visible=false;
 const revontuliRyhma=new THREE.Group();window._sky.add(revontuliRyhma);revontuliRyhma.visible=false;
-const revontuliValo=new THREE.HemisphereLight(0x8dff9a,0x163828,0);scene.add(revontuliValo);
+const revontuliValo=new THREE.HemisphereLight(0x6dff8a,0x123024,0);scene.add(revontuliValo);
 if(revontuli){const ar=mulberry32((WSEED^0xA0A0A)>>>0);
-  const halpa=laatu==='matala',n=halpa?3:4,segA=halpa?16:28,segE=halpa?8:12,R=400;
-  const span=(60+ar()*60)*Math.PI/180,keski=ar()*Math.PI*2;
-  revontuliRyhma.userData.suunta=keski;revontuliRyhma.userData.korkeus=(15+62)*0.5*Math.PI/180;
-  const verho=(az,lev,el0,el1)=>{const geo=new THREE.BufferGeometry(),pos=[],uv=[],ix=[],row=segA+1;
-    for(let y=0;y<=segE;y++){const v=y/segE,el=el0+(el1-el0)*v,cy=Math.sin(el),ch=Math.cos(el);
-      for(let x=0;x<=segA;x++){const u=x/segA,a=az+(u-0.5)*lev;pos.push(Math.sin(a)*ch*R,cy*R,-Math.cos(a)*ch*R);uv.push(u,v);}}
-    for(let y=0;y<segE;y++)for(let x=0;x<segA;x++){const a=y*row+x;ix.push(a,a+row,a+1,a+1,a+row,a+row+1);}
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(ix);return geo;};
-  const vert='varying vec2 vUv;uniform float uT;uniform float uP;void main(){vUv=uv;vec3 r=normalize(position);vec3 s=normalize(cross(vec3(0.0,1.0,0.0),r));float w=sin(uv.x*7.0+uT*0.32+uP)*18.0*uv.y+sin(uv.y*2.4-uT*0.18)*8.0;gl_Position=projectionMatrix*modelViewMatrix*vec4(position+s*w,1.0);}';
-  const frag='varying vec2 vUv;uniform float uT;uniform float uP;void main(){float ray=pow(0.45+0.55*sin(vUv.x*70.0+uP*4.0),1.8);float ray2=0.55+0.45*sin(vUv.x*22.0-uT*0.12+uP);float shim=0.72+0.28*sin(uT*0.55+vUv.y*5.0+uP);float x=smoothstep(0.0,0.06,vUv.x)*smoothstep(1.0,0.94,vUv.x);float y=smoothstep(0.0,0.08,vUv.y)*smoothstep(1.0,0.78,vUv.y);vec3 col=mix(vec3(0.95,0.28,0.55),vec3(0.12,1.15,0.32),smoothstep(0.0,0.22,vUv.y));col=mix(col,vec3(0.62,0.22,0.95),smoothstep(0.72,1.0,vUv.y)*0.65);float m=x*y*ray*ray2*shim;gl_FragColor=vec4(col*m*1.35,m);}';
-  for(let i=0;i<n;i++){const u=n<2?0.5:i/(n-1),az=keski+(u-0.5)*span*0.9,lev=span*(0.42+ar()*0.16);
-    const el0=(12+ar()*6)*Math.PI/180,el1=(62+ar()*16)*Math.PI/180;
-    const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:true,fog:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,uniforms:{uT:{value:0},uP:{value:ar()*6.28}},vertexShader:vert,fragmentShader:frag});
-    const mesh=new THREE.Mesh(verho(az,lev,el0,el1),mat);mesh.frustumCulled=false;revontuliRyhma.add(mesh);}}
+  const seg=laatu==='matala'?[40,24]:[72,48];
+  const e0=(8+ar()*12)*Math.PI/180,fade=(20+ar()*16)*Math.PI/180,toinen=ar()<0.62?1:0,kaari=ar()<0.6?0.16+ar()*0.16:0;
+  revontuliRyhma.userData.suunta=0;revontuliRyhma.userData.korkeus=e0+fade*0.28;
+  const vert='varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}';
+  const frag=`varying vec3 vDir;uniform float uT;uniform vec4 uP;uniform vec4 uA;uniform float uK;
+float hash(float n){return fract(sin(n)*43758.5453);}
+float n1(float x){float i=floor(x);float f=fract(x);f=f*f*(3.0-2.0*f);return mix(hash(i),hash(i+1.0),f);}
+float fbm(float x){return 0.62*n1(x)+0.28*n1(x*2.13+3.1)+0.10*n1(x*4.17+8.7);}
+float reunaEl(float az,float eBase,float nopeus,float vaihde){
+  float t=uT*nopeus;
+  float mutka=sin(az*4.2+uP.x+t*0.22+vaihde)*0.04+sin(az*8.5+uP.y-t*0.5)*0.024+sin(az*15.0+uP.z+t*1.0)*0.012;
+  float koukku=exp(-pow((az-(uP.w*0.8-0.2))*4.0,2.0))*sin(t*0.27+uP.y+vaihde)*0.05;
+  return eBase+mutka+koukku-(1.0-cos(az))*0.30;
+}
+float sateet(float az,float nopeus){
+  float deg=az*57.2957795;
+  float s=uT*(0.7+1.4*uP.w)*nopeus;
+  float warp=(n1(deg*0.11+uP.z)-0.5)*5.0+(n1(deg*0.04+1.7)-0.5)*8.0;
+  float x=deg+warp+s;
+  float a=pow(1.0-abs(fract(x*0.36)-0.5)*2.0,2.6);
+  float b=pow(1.0-abs(fract(x*0.15+0.37)-0.5)*2.0,1.8);
+  float c=pow(1.0-abs(fract(x*0.68+uP.x)-0.5)*2.0,3.4);
+  float vilkku=0.78+0.22*sin(uT*(2.6*nopeus)+hash(floor(deg*0.42))*6.2832);
+  return clamp((0.48*a+0.36*b+0.40*c)*vilkku,0.0,1.1);
+}
+vec3 vari(float d){
+  d=max(d,0.0);
+  vec3 pink=vec3(0.55,0.12,0.38);
+  vec3 kelt=vec3(0.48,0.82,0.18);
+  vec3 vihr=vec3(0.08,0.38,0.12);
+  vec3 harmaa=vec3(0.16,0.22,0.16);
+  vec3 pun=vec3(0.24,0.04,0.06);
+  vec3 c=mix(kelt,pink,(1.0-smoothstep(0.0,4.5,d))*0.85);
+  c=mix(c,vihr,smoothstep(5.0,16.0,d));
+  c=mix(c,harmaa,smoothstep(16.0,40.0,d));
+  c=mix(c,pun,smoothstep(34.0,58.0,d)*0.4);
+  return c;
+}
+float verho(float el,float az,float eBase,float fade,float nopeus,float voim,float vaihde,float rayAmt){
+  float e=reunaEl(az,eBase,nopeus,vaihde);
+  float d=(el-e)*57.2957795;
+  float reuna=smoothstep(-0.5,2.2,d);
+  float hiipu=exp(-max(d-1.2,0.0)/max(fade*57.2957795,16.0));
+  float ray=sateet(az,nopeus);
+  float katko=0.62+0.38*n1(d*0.35+az*7.0+uT*0.18*nopeus);
+  float sheet=mix(0.88,clamp(ray*katko,0.0,1.05),rayAmt*(1.0-smoothstep(0.6,8.0,d)));
+  float pulssi=0.90+0.10*sin(uT*0.28*nopeus+az*1.3+uP.z);
+  float pitkin=0.62+0.38*fbm(az*1.15+uT*0.035*nopeus+vaihde);
+  float pohjoinen=smoothstep(2.5,1.05,abs(az));
+  return reuna*hiipu*sheet*pulssi*pitkin*pohjoinen*voim;
+}
+void main(){
+  vec3 dir=normalize(vDir);
+  float el=asin(clamp(dir.y,-1.0,1.0));
+  if(el<0.015) discard;
+  float az=atan(dir.x,-dir.z);
+  float e0=uA.x,fade=uA.y;
+  float e=reunaEl(az,e0,1.0,0.0);
+  float m=verho(el,az,e0,fade,1.0,1.0,0.0,1.0);
+  float m2=verho(el,az,e0+0.16+sin(az*1.4+uP.y)*0.02,fade*0.85,0.72,0.38,1.9,0.22)*step(0.5,uA.z);
+  vec3 kuu=normalize(vec3(0.25,0.92,-0.15));
+  float himmea=uA.w*mix(1.0,0.3,smoothstep(0.97,0.995,dot(dir,kuu)));
+  vec3 rgb=vari((el-e)*57.2957795)*(m+m2)*himmea*2.15;
+  float ea=0.16+sin(az*0.55+uP.x)*0.03-(1.0-cos(az))*0.22;
+  float da=(el-ea)*57.2957795;
+  float kaari=smoothstep(-0.5,4.0,da)*exp(-max(da,0.0)/9.0)*smoothstep(2.3,0.8,abs(az));
+  rgb+=vec3(0.05,0.16,0.07)*kaari*uK*himmea;
+  if(max(rgb.r,max(rgb.g,rgb.b))<0.004) discard;
+  gl_FragColor=vec4(rgb,1.0);
+}`;
+  const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:true,fog:false,side:THREE.BackSide,blending:THREE.AdditiveBlending,toneMapped:false,
+    uniforms:{uT:{value:0},uP:{value:new THREE.Vector4(ar()*6.28,ar()*6.28,ar()*6.28,ar())},uA:{value:new THREE.Vector4(e0,fade,toinen,0.42+ar()*0.26)},uK:{value:kaari}},
+    vertexShader:vert,fragmentShader:frag});
+  const kupoli=new THREE.Mesh(new THREE.SphereGeometry(420,seg[0],seg[1]),mat);kupoli.frustumCulled=false;revontuliRyhma.add(kupoli);}
 const lamp=new THREE.SpotLight(0xffe2b0,0,34,0.46,0.5,1.05);lamp.target=new THREE.Object3D();scene.add(lamp);scene.add(lamp.target);
 const _ld=new THREE.Vector3();
 function kaytaValoa(v){vk=kelpoVuorokausi(v);const P=VALO[vk];scene.background.set(P.bg);scene.fog.color.set(P.fog);sumuK=P.k;
   hemi.color.set(P.hemi[0]);hemi.groundColor.set(P.hemi[1]);hemi.intensity=P.hemi[2];sun.color.set(P.sun[0]);sun.intensity=P.sun[1];sun.position.set(P.sp[0],P.sp[1],P.sp[2]);
-  if(window._sky?.material)window._sky.material.color.set(P.sky);const yo=vk==='kuutamo';kuu.visible=yo;tahdet.visible=yo;revontuliRyhma.visible=yo&&revontuli;revontuliValo.intensity=revontuliRyhma.visible?0.32:0;}
+  if(window._sky?.material)window._sky.material.color.set(P.sky);const yo=vk==='kuutamo';kuu.visible=yo;tahdet.visible=yo;revontuliRyhma.visible=yo&&revontuli;revontuliValo.intensity=revontuliRyhma.visible?0.18:0;}
 function asetaVuorokausi(v,{pakko=false}={}){if(vkLukko&&!pakko)return vk;if(pakko)vkLukko=true;kaytaValoa(v);return vk;}
 asetaVuorokausi(vk);
 addEventListener('keydown',e=>{if(e.code==='KeyL'&&!e.repeat)setLaatu(LN[(LN.indexOf(laatu)+1)%3],'k');});
@@ -959,7 +1019,7 @@ function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),0
   vm.cam.aspect=cam.aspect;vm.cam.fov=55-8*vm.aim;vm.cam.updateProjectionMatrix();vm.update(dt,{moving:pl.moving,t:tnow,aim:aiming,run:!pl.crouch&&!!keys.ShiftLeft&&!!pl.moving,crouch:!!pl.crouch||luovutus>0});
   scene.fog.density=LAATU[laatu].fog/nakyKerroin()*(lumiTila.on?1+0.55*(lumiTila.voima||0.6):1)*(loppuOn?1:sumuK);
   lamp.intensity=otsaPaalla()&&!editorOn?7.2:0;lamp.position.copy(cam.position);cam.getWorldDirection(_ld);lamp.target.position.copy(cam.position).addScaledVector(_ld,12);
-  if(revontuliRyhma.visible){const u=clock.elapsedTime;for(const m of revontuliRyhma.children)if(m.material.uniforms)m.material.uniforms.uT.value=u;}
+  if(revontuliRyhma.visible){const m=revontuliRyhma.children[0];if(m&&m.material&&m.material.uniforms&&m.material.uniforms.uT)m.material.uniforms.uT.value=clock.elapsedTime;}
   renderer.autoClear=true;renderer.render(scene,cam);renderer.autoClear=false;renderer.clearDepth();if(!pl.inCar&&!INS.on&&!editorOn&&!riistaOn)renderer.render(vm.scene,vm.cam);renderIns();}
 let saav=null,saavDirty=0,saavutusJono=[],saavutusT=0,saavutusEl=null;
 function saavuta(ev){
