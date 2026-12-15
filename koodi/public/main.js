@@ -150,17 +150,27 @@ for(let i=0;i<nTahti;i++){const th=tahtiR()*Math.PI*2,ph=Math.acos(0.12+tahtiR()
 const tahdet=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(tahtiPos,3)),new THREE.PointsMaterial({color:0xdfe7ff,size:laatu==='matala'?1.4:1.8,sizeAttenuation:false,fog:false}));
 tahdet.frustumCulled=false;window._sky.add(tahdet);tahdet.visible=false;
 const revontuliRyhma=new THREE.Group();window._sky.add(revontuliRyhma);revontuliRyhma.visible=false;
-if(revontuli){const ar=mulberry32((WSEED^0xA0A0A)>>>0),n=laatu==='matala'?2:3,segs=laatu==='matala'?8:14;
-  for(let i=0;i<n;i++){const geo=new THREE.PlaneGeometry(64+ar()*70,32+ar()*16,segs,1);
-    const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,fog:false,side:THREE.DoubleSide,uniforms:{uT:{value:0},uHue:{value:ar()}},
-      vertexShader:'varying vec2 vUv;uniform float uT;void main(){vUv=uv;vec3 p=position;p.x+=sin(uv.x*6.283+uT*0.55)*8.0*uv.y;p.y+=sin(uv.x*9.0+uT*0.4)*7.0*uv.y;p.z+=sin(uv.x*3.1+uT*0.35)*3.0*uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}',
-      fragmentShader:'varying vec2 vUv;uniform float uHue;void main(){float c=smoothstep(0.0,0.08,vUv.x)*smoothstep(1.0,0.92,vUv.x);float band=pow(sin(vUv.x*7.0+uHue*5.0)*0.5+0.5,1.15);float y=smoothstep(0.0,0.15,vUv.y)*smoothstep(1.0,0.35,vUv.y);vec3 col=mix(vec3(0.25,0.9,0.45),vec3(0.55,0.28,0.85),clamp(uHue*0.75+0.2*band,0.0,1.0));gl_FragColor=vec4(col,c*(0.35+0.65*band)*y*0.55);}'});
-    const mesh=new THREE.Mesh(geo,mat),ang=ar()*Math.PI*2,rad=150+ar()*50;mesh.position.set(Math.cos(ang)*rad,48+ar()*28,Math.sin(ang)*rad);mesh.lookAt(0,mesh.position.y,0);revontuliRyhma.add(mesh);}}
+const revontuliValo=new THREE.HemisphereLight(0x8dff9a,0x163828,0);scene.add(revontuliValo);
+if(revontuli){const ar=mulberry32((WSEED^0xA0A0A)>>>0);
+  const halpa=laatu==='matala',n=halpa?3:4,segA=halpa?16:28,segE=halpa?8:12,R=400;
+  const span=(60+ar()*60)*Math.PI/180,keski=ar()*Math.PI*2;
+  revontuliRyhma.userData.suunta=keski;revontuliRyhma.userData.korkeus=(15+62)*0.5*Math.PI/180;
+  const verho=(az,lev,el0,el1)=>{const geo=new THREE.BufferGeometry(),pos=[],uv=[],ix=[],row=segA+1;
+    for(let y=0;y<=segE;y++){const v=y/segE,el=el0+(el1-el0)*v,cy=Math.sin(el),ch=Math.cos(el);
+      for(let x=0;x<=segA;x++){const u=x/segA,a=az+(u-0.5)*lev;pos.push(Math.sin(a)*ch*R,cy*R,-Math.cos(a)*ch*R);uv.push(u,v);}}
+    for(let y=0;y<segE;y++)for(let x=0;x<segA;x++){const a=y*row+x;ix.push(a,a+row,a+1,a+1,a+row,a+row+1);}
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(ix);return geo;};
+  const vert='varying vec2 vUv;uniform float uT;uniform float uP;void main(){vUv=uv;vec3 r=normalize(position);vec3 s=normalize(cross(vec3(0.0,1.0,0.0),r));float w=sin(uv.x*7.0+uT*0.32+uP)*18.0*uv.y+sin(uv.y*2.4-uT*0.18)*8.0;gl_Position=projectionMatrix*modelViewMatrix*vec4(position+s*w,1.0);}';
+  const frag='varying vec2 vUv;uniform float uT;uniform float uP;void main(){float ray=pow(0.45+0.55*sin(vUv.x*70.0+uP*4.0),1.8);float ray2=0.55+0.45*sin(vUv.x*22.0-uT*0.12+uP);float shim=0.72+0.28*sin(uT*0.55+vUv.y*5.0+uP);float x=smoothstep(0.0,0.06,vUv.x)*smoothstep(1.0,0.94,vUv.x);float y=smoothstep(0.0,0.08,vUv.y)*smoothstep(1.0,0.78,vUv.y);vec3 col=mix(vec3(0.95,0.28,0.55),vec3(0.12,1.15,0.32),smoothstep(0.0,0.22,vUv.y));col=mix(col,vec3(0.62,0.22,0.95),smoothstep(0.72,1.0,vUv.y)*0.65);float m=x*y*ray*ray2*shim;gl_FragColor=vec4(col*m*1.35,m);}';
+  for(let i=0;i<n;i++){const u=n<2?0.5:i/(n-1),az=keski+(u-0.5)*span*0.9,lev=span*(0.42+ar()*0.16);
+    const el0=(12+ar()*6)*Math.PI/180,el1=(62+ar()*16)*Math.PI/180;
+    const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:true,fog:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,uniforms:{uT:{value:0},uP:{value:ar()*6.28}},vertexShader:vert,fragmentShader:frag});
+    const mesh=new THREE.Mesh(verho(az,lev,el0,el1),mat);mesh.frustumCulled=false;revontuliRyhma.add(mesh);}}
 const lamp=new THREE.SpotLight(0xffe2b0,0,34,0.46,0.5,1.05);lamp.target=new THREE.Object3D();scene.add(lamp);scene.add(lamp.target);
 const _ld=new THREE.Vector3();
 function kaytaValoa(v){vk=kelpoVuorokausi(v);const P=VALO[vk];scene.background.set(P.bg);scene.fog.color.set(P.fog);sumuK=P.k;
   hemi.color.set(P.hemi[0]);hemi.groundColor.set(P.hemi[1]);hemi.intensity=P.hemi[2];sun.color.set(P.sun[0]);sun.intensity=P.sun[1];sun.position.set(P.sp[0],P.sp[1],P.sp[2]);
-  if(window._sky?.material)window._sky.material.color.set(P.sky);const yo=vk==='kuutamo';kuu.visible=yo;tahdet.visible=yo;revontuliRyhma.visible=yo&&revontuli;}
+  if(window._sky?.material)window._sky.material.color.set(P.sky);const yo=vk==='kuutamo';kuu.visible=yo;tahdet.visible=yo;revontuliRyhma.visible=yo&&revontuli;revontuliValo.intensity=revontuliRyhma.visible?0.32:0;}
 function asetaVuorokausi(v,{pakko=false}={}){if(vkLukko&&!pakko)return vk;if(pakko)vkLukko=true;kaytaValoa(v);return vk;}
 asetaVuorokausi(vk);
 addEventListener('keydown',e=>{if(e.code==='KeyL'&&!e.repeat)setLaatu(LN[(LN.indexOf(laatu)+1)%3],'k');});
