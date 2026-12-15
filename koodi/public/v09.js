@@ -4,6 +4,9 @@ import { inBounds, BOUND, clampB } from '/logic/bounds.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { asetaHanskat } from './hahmo.js';
 import { Critter } from '/logic/wild.js';
+import { metsoPyrahtaa } from '/logic/metso.js';
+import { Hirvi } from '/logic/hirvi.js';
+import { sarviAsetus, sarviSiementa } from '/logic/sarvet.js';
 const G='/grafiikka/';const loader=new GLTFLoader();
 export const missing=[];window.__puuttuvat=missing;
 const vc=s=>s.traverse(o=>{if(o.isMesh){if(o.geometry.attributes.color)o.material.vertexColors=true;o.material.flatShading=true;}});
@@ -16,7 +19,8 @@ const fbGroup=(...ms)=>{const g=new THREE.Group();ms.forEach(m=>g.add(m));return
 const FB={kettu:()=>fbGroup(boxM(0.18,0.2,0.55,0xc0581c,0.3),boxM(0.12,0.12,0.15,0xc0581c,0.42,0.3)),
   peura:()=>fbGroup(boxM(0.35,0.45,1.1,0x8a6a4a,0.95),boxM(0.15,0.4,0.15,0x8a6a4a,1.25,0.5)),
   orava:()=>fbGroup(boxM(0.08,0.1,0.2,0xa0522d,0.06),boxM(0.06,0.14,0.06,0xa0522d,0.13,-0.1)),
-  teeri:()=>fbGroup(boxM(0.18,0.18,0.45,0x1a1a22,0.2)),korppi:()=>fbGroup(boxM(0.15,0.15,0.5,0x111111,0.18))};
+  teeri:()=>fbGroup(boxM(0.18,0.18,0.45,0x1a1a22,0.2)),korppi:()=>fbGroup(boxM(0.15,0.15,0.5,0x111111,0.18)),
+  metso:()=>fbGroup(boxM(0.28,0.32,0.7,0x2c2e33,0.32)),hirvi:()=>fbGroup(boxM(0.7,1.2,2.4,0x3e3028,1.2))};
 function kaurisMalli(sarvet){const g=fbGroup(boxM(0.2,0.26,0.62,0x6d645c,0.56),boxM(0.1,0.14,0.16,0x5c554e,0.74,0.34),boxM(0.14,0.16,0.08,0xf2f0ea,0.58,-0.28));
   if(sarvet)for(const x of[-0.04,0.04]){const s=boxM(0.015,0.09,0.015,0xc4b08a,0.86,0.36);s.position.x=x;g.add(s);}return g;}
 // ---------- animaatio ----------
@@ -28,17 +32,27 @@ function animQuad(n,{t,spd,kind}){if(!n)return;const run=spd>2.5,bound=kind==='k
   if(n.paa)n.paa.rotation.x=spd<0.05?0.15*Math.sin(t*0.7):0.05*s;
   if(n.hanta)n.hanta.rotation.x=kind==='peura'&&run?0.8:kind==='kauris'&&bound?0.6:kind==='kettu'&&run?0.2:0.1*s;}
 function animBird(n,{t,fly,kind,seed=0}){if(!n)return;const fv=n.siipi_v,fo=n.siipi_o;
-  if(fly){const amp=kind==='teeri'?0.6:0.45,hz=kind==='teeri'?6:3,glide=kind==='korppi'&&Math.sin(t*0.5+seed)>0.3;const z=glide?0.1:Math.sin(t*hz*6.28+seed)*amp;
+  if(fly){const raskas=kind==='teeri'||kind==='metso',amp=raskas?0.6:0.45,hz=raskas?6:3,glide=kind==='korppi'&&Math.sin(t*0.5+seed)>0.3;const z=glide?0.1:Math.sin(t*hz*6.28+seed)*amp;
     for(const[w,sg]of[[fv,1],[fo,-1]])if(w){w.rotation.order='ZYX';w.rotation.y=-sg*Math.PI/2;w.rotation.z=sg*z;}
     for(const k of['jalka_v','jalka_o'])if(n[k])n[k].rotation.x=1.3;if(n.pyrsto)n.pyrsto.rotation.x=0;}
   else{for(const w of[fv,fo])if(w)w.rotation.set(0,0,0);for(const k of['jalka_v','jalka_o'])if(n[k])n[k].rotation.x=0.3;if(n.paa)n.paa.rotation.x=0.15*Math.max(0,Math.sin(t*1.3+seed));}}
 // ---------- riista + linnut ----------
 export const FLUSH={koira:15,ihminen:25};
 export const COUNTS={kettu:2,peura:6,kauris:3,orava:8,teeriParvet:4,teeriParvessa:12,korppi:12,tiainen:24};
-export function setupWildlife(scene,{height,isForest,trees,rand=Math.random,play3d=()=>{},aiInterval=()=>0}){
+const sarviKirja={};let sarviJono=[];
+loader.load(G+'mallit/elaimet/sarvet.glb',gl=>{vc(gl.scene);gl.scene.traverse(o=>{if(o.isMesh&&o.name)sarviKirja[o.name]=o;});const q=sarviJono;sarviJono=null;for(const fn of q)fn();},undefined,()=>{if(!missing.includes('mallit/elaimet/sarvet.glb'))missing.push('mallit/elaimet/sarvet.glb');});
+function liitaSarvet(g,laji,seed){const n=g.userData.n||{},sv=n.sarvi_v,so=n.sarvi_o;if(!sv||!so)return;const cfg=sarviAsetus(laji,seed);const pohja=sarviKirja[cfg.pohja];if(!pohja)return;g.userData.sarvi=cfg;
+  const kasaa=puoli=>{const juuri=new THREE.Group();const s=cfg.mittakaava*(puoli<0?1+cfg.epasym:1);juuri.scale.set(puoli<0?-s:s,s,s);juuri.rotation.z=puoli*cfg.kallistus;
+    const base=pohja.clone();base.position.set(0,0,0);base.rotation.set(0,0,0);base.scale.set(1,1,1);juuri.add(base);
+    const kohdat=pohja.userData.piikkikohdat||[];
+    for(const p of cfg.piikit){const k=kohdat[p.i],pala=sarviKirja[p.pala];if(!k||!pala)continue;const t=pala.clone();const e=k.euler_xyz||[0,0,0],pos=k.p||[0,0,0];t.position.set(pos[0],pos[1],pos[2]);t.rotation.set((e[0]||0)+p.drx,e[1]||0,(e[2]||0)+p.drz);t.scale.setScalar(p.s);base.add(t);}
+    return juuri;};
+  sv.add(kasaa(1));so.add(kasaa(-1));}
+function kunSarvet(fn){if(sarviJono)sarviJono.push(fn);else fn();}
+export function setupWildlife(scene,{height,isForest,trees,rand=Math.random,play3d=()=>{},aiInterval=()=>0,tiePts=null,jahtiSeed=1}){
   const W={critters:[],birds:[],targets:[]};
   const spot=(ok,cx=0,cz=0,R=500)=>{for(let i=0;i<400;i++){const x=cx+(rand()*2-1)*R,z=cz+(rand()*2-1)*R;if(inBounds(x,z,20)&&ok(x,z))return{x,z};}return{x:cx,z:cz};};
-  const add=(kind,n)=>{for(let i=0;i<n;i++){const p=spot((x,z)=>isForest(x,z)&&Math.hypot(x,z)>60),c=new Critter(kind,{...p,seed:(rand()*1e6)|0});const pukki=kind==='kauris'&&rand()<0.5;c.obj=loadModel('mallit/elaimet/'+(kind==='kauris'&&!pukki?'kauris_naaras':kind)+'.glb',kind==='kauris'?kaurisMalli(pukki):FB[kind]());scene.add(c.obj);c.tn=0;W.critters.push(c);
+  const add=(kind,n)=>{for(let i=0;i<n;i++){const p=spot((x,z)=>isForest(x,z)&&Math.hypot(x,z)>60),c=new Critter(kind,{...p,seed:(rand()*1e6)|0});const pukki=kind==='kauris'&&rand()<0.5;c.pukki=kind==='kauris'?pukki:kind==='peura';c.sarviSeed=sarviSiementa(jahtiSeed,(kind==='hirvi'?1:kind==='peura'?2:3)*1000+i);c.obj=loadModel('mallit/elaimet/'+(kind==='kauris'&&!pukki?'kauris_naaras':kind)+'.glb',kind==='kauris'?kaurisMalli(pukki):FB[kind](),()=>{if(kind==='kauris'&&pukki)kunSarvet(()=>liitaSarvet(c.obj,'kauris',c.sarviSeed));});scene.add(c.obj);c.tn=0;W.critters.push(c);
     if(kind!=='kettu')W.targets.push({kind,c,get alive(){return c.alive;},pos:()=>({x:c.x,y:height(c.x,c.z)+(kind==='peura'?0.9:kind==='kauris'?0.55:0.08),z:c.z}),r:kind==='peura'?0.45:kind==='kauris'?0.28:0.08,shoot:()=>c.shoot()});}};
   add('kettu',COUNTS.kettu);add('peura',COUNTS.peura);add('kauris',COUNTS.kauris);add('orava',COUNTS.orava);
   // linnut: teeriparvi koivussa, korpit kiertelevät, tiaiset (pienet varamuodot)
@@ -53,9 +67,20 @@ export function setupWildlife(scene,{height,isForest,trees,rand=Math.random,play
   // tiaiset: vain ambienssiääniä ~12 koivulta, soivat kun pelaaja < 120 m
   W.tiaiset=[];for(let i=0;i<COUNTS.tiainen;i++){const t=koivut[(rand()*koivut.length)|0]||spot(isForest);W.tiaiset.push({x:t.x,z:t.z,y:height(t.x,t.z)+3,T:8+rand()*17});}
   if(typeof window!=='undefined')window.__tiainenSoitot=0;
-  for(const b of W.birds)W.targets.push({kind:b.kind,b,get alive(){return b.alive;},pos:()=>({x:b.obj.position.x,y:b.obj.position.y+0.15,z:b.obj.position.z}),r:0.2,shoot:()=>{b.alive=false;b.vy=0;}});
-  W.update=(dt,{t,player,dog,addTrack,vieras})=>{const threats=[player,dog];
-    for(const c of W.critters){c._acc=(c._acc||0)+dt;if(!c.wounded&&c._acc<aiInterval(Math.hypot(c.x-player.x,c.z-player.z)))continue;const cdt=Math.min(c._acc,0.25);c._acc=0;const was=c.state;c.update(cdt,{threats,player,ok:(x,z)=>inBounds(x,z),vieras:!!vieras});
+  // metso: 2–3 metsässä, ei riistaa. Sama rand-virta molemmilla (huonesiemen).
+  const nMetso=2+(rand()*2|0);
+  const metsoLasku=(x,z)=>{for(let k=0;k<24;k++){const a=rand()*6.28,d=110+rand()*150,nx=clampB(x+Math.cos(a)*d),nz=clampB(z+Math.sin(a)*d);if(isForest(nx,nz))return{x:nx,z:nz,y:height(nx,nz)};}return{x:clampB(x+140),z:clampB(z),y:height(x,z)};};
+  for(let i=0;i<nMetso;i++){const p=spot((x,z)=>isForest(x,z)&&Math.hypot(x,z)>70);const y=height(p.x,p.z);const b={kind:'metso',x:p.x,z:p.z,y,state:'istuu',fly:false,alive:true,seed:rand()*9,heading:rand()*6.28,sndT:12+rand()*25};
+    b.obj=loadModel('mallit/elaimet/metso.glb',FB.metso());scene.add(b.obj);W.birds.push(b);}
+  // hirvi: 1–2, vaeltaa ja ylittää joskus Koppelontien. Ei riistaa.
+  const nHirvi=1+(rand()*2|0);W.tiePts=tiePts;
+  const hirviPaikka=()=>{const pts=tiePts||[];for(let k=0;k<40&&pts.length;k++){const [ax,az]=pts[(rand()*pts.length)|0];const x=ax+(rand()-.5)*70,z=az+(rand()-.5)*70;if(inBounds(x,z,30)&&isForest(x,z))return{x,z};}return spot((x,z)=>isForest(x,z)&&Math.hypot(x,z)>80);};
+  for(let i=0;i<nHirvi;i++){const p=hirviPaikka(),c=new Hirvi({...p,seed:(rand()*1e6)|0});c.pukki=true;c.sarviSeed=sarviSiementa(jahtiSeed,4000+i);c.obj=loadModel('mallit/elaimet/hirvi.glb',FB.hirvi(),()=>kunSarvet(()=>liitaSarvet(c.obj,'hirvi',c.sarviSeed)));scene.add(c.obj);c.tn=0;W.critters.push(c);}
+  for(const b of W.birds)if(b.kind!=='metso')W.targets.push({kind:b.kind,b,get alive(){return b.alive;},pos:()=>({x:b.obj.position.x,y:b.obj.position.y+0.15,z:b.obj.position.z}),r:0.2,shoot:()=>{b.alive=false;b.vy=0;}});
+  W.update=(dt,{t,player,dog,dogs,addTrack,vieras})=>{const threats=[player,dog];
+    for(const c of W.critters){c._acc=(c._acc||0)+dt;if(!c.wounded&&c._acc<aiInterval(Math.hypot(c.x-player.x,c.z-player.z)))continue;const cdt=Math.min(c._acc,0.25);c._acc=0;const was=c.state;c.update(cdt,{threats,player,ok:(x,z)=>inBounds(x,z),vieras:!!vieras,tiePts:W.tiePts});
+      if(c.kind==='hirvi'){const gy=height(c.x,c.z);if(c.speed>0.15){if(!c._askel)c._askel=play3d('sfx_hirvi_askeleet_lumi_loop',{x:c.x,y:gy+0.5,z:c.z,gain:0.55,loop:true,ref:7,max:70});else c._askel.setPos?.(c.x,gy+0.5,c.z);}else if(c._askel){try{c._askel.s.stop();}catch{}c._askel=null;}
+        if((c.sndT-=cdt)<=0){c.sndT=22+rand()*36;play3d('amb_hirvi_ynahdys_1',{x:c.x,y:gy+1.4,z:c.z,gain:0.85,ref:14,max:400});}}
       if((c.state==='pakenee'&&was!=='pakenee')||c._haavaHuuto){c._haavaHuuto=false;if(c.kind==='peura')play3d('sfx_peura_pakenee_1',{x:c.x,y:height(c.x,c.z)+1,z:c.z,gain:1.2,ref:10,max:600});if(c.kind==='kauris'){const o={x:c.x,y:height(c.x,c.z)+0.7,z:c.z};if(!play3d('sfx_kauris_haukku_1',{...o,gain:0.55,ref:8,max:450}))play3d('sfx_peura_pakenee_1',{...o,gain:0.4,ref:8,max:400,rate:1.55});}if(c.kind==='kettu')play3d('sfx_kettu_haukahdus_'+(1+(rand()*2|0)),{x:c.x,y:height(c.x,c.z)+0.4,z:c.z,gain:1,ref:8,max:700});}
       if(c.kind!=='orava')while(c.tn<c.trail.length)addTrack(c.kind,c.trail[c.tn++]);
       const makuu=!!c.haavaMakuu&&c.alive;c.obj.position.set(c.x,height(c.x,c.z)+(makuu?0.02:(c.kind==='kauris'&&c.state==='pakenee'?Math.abs(Math.sin(t*11))*0.28:0)),c.z);c.obj.rotation.set(0,Math.PI/2-c.heading,makuu?1.15:(c.alive?0:Math.PI/2));animQuad(c.obj.userData.n,{t,spd:c.speed,kind:c.kind});}
@@ -73,6 +98,11 @@ export function setupWildlife(scene,{height,isForest,trees,rand=Math.random,play
       if(b.carried||b.held){o.visible=!b.held;if(b.carried)continue;}else o.visible=true;
       if(!b.alive){b.vy=(b.vy||0)-9.8*dt;b.y=Math.max(height(b.x??o.position.x,b.z??o.position.z),b.y+b.vy*dt);if(b.kind==='korppi'){b.x??=o.position.x;b.z??=o.position.z;}o.position.set(b.x,b.y,b.z);o.rotation.z=Math.PI/2;animBird(o.userData.n,{t,fly:false,kind:b.kind});continue;}
       if(b.kind==='korppi'){b.ph+=b.w*dt;const x=b.cx+Math.cos(b.ph)*b.R,z=b.cz+Math.sin(b.ph)*b.R;o.position.set(x,height(x,z)+b.y,z);o.rotation.set(0,-b.ph+Math.PI,0.25);animBird(o.userData.n,{t,fly:true,kind:'korppi',seed:b.seed});continue;}
+      if(b.kind==='metso'){if(!vieras&&b.state!=='lentaa'){const uhkat=[player,dog,...(dogs||[]),...(W.humans||[])];if(metsoPyrahtaa(b,uhkat)){b.state='lentaa';b.fly=true;b.kohde=metsoLasku(b.x,b.z);play3d('sfx_metso_pyrahdys',{x:b.x,y:b.y+0.4,z:b.z,gain:1.3,ref:12,max:420});}else if((b.sndT-=dt)<=0){b.sndT=28+rand()*40;play3d('amb_metso_1',{x:b.x,y:b.y+0.4,z:b.z,gain:0.9,ref:16,max:500});}}
+        else if(!vieras&&b.state==='lentaa'&&b.kohde){const tx=b.kohde.x,tz=b.kohde.z,dx=tx-b.x,dz=tz-b.z,d=Math.hypot(dx,dz);const ty=d>28?height(b.x,b.z)+10:b.kohde.y;b.y+=(ty-b.y)*Math.min(1,dt*2.2);if(d>1.2){const sp=Math.min(11,3+d*0.15);b.x+=dx/d*sp*dt;b.z+=dz/d*sp*dt;b.heading=Math.atan2(dx,dz);b.fly=true;}else{b.state='istuu';b.fly=false;b.x=tx;b.z=tz;b.y=b.kohde.y;b.sndT=16+rand()*20;}}
+        if(vieras&&b.fly&&!b._oliLento){b._oliLento=true;play3d('sfx_metso_pyrahdys',{x:b.x,y:(b.y||0)+0.4,z:b.z,gain:1.3,ref:12,max:420});}if(!b.fly)b._oliLento=false;
+        if(vieras&&b.state!=='lentaa'&&(b.sndT-=dt)<=0){b.sndT=28+rand()*40;play3d('amb_metso_1',{x:b.x,y:(b.y||0)+0.4,z:b.z,gain:0.9,ref:16,max:500});}
+        b.x=clampB(b.x);b.z=clampB(b.z);o.position.set(b.x,b.y,b.z);o.rotation.set(0,b.heading||0,0);animBird(o.userData.n,{t,fly:!!b.fly,kind:'metso',seed:b.seed||0});continue;}
       if(b.kind==='teeri'){const F=b.F;if(F.state==='lentaa'&&F.target&&b.delay>0){b.delay-=dt;}else if(F.state==='lentaa'&&F.target){if(F.single&&!b.sndDone){b.sndDone=true;play3d('sfx_teeri_pyrahdus_'+(1+(rand()*2|0)),{x:b.x,y:b.y,z:b.z,gain:1.2,ref:10,max:500});}const tx=F.target.x+(b.seed-4.5),tz=F.target.z+Math.sin(b.seed)*3,ty=F.target.y+(b.seed%2);const dx=tx-b.x,dz=tz-b.z,d=Math.hypot(dx,dz);
           const cruise=height(b.x,b.z)+18,wantY=d>40?cruise:ty;b.y+=(wantY-b.y)*Math.min(1,dt*(F.t<1.5?3:1));if(d>0.5){const sp=Math.min(14,2+F.t*8);b.x+=dx/d*sp*dt;b.z+=dz/d*sp*dt;b.heading=Math.atan2(dx,dz);}
           b.fly=d>0.8;}else b.fly=false;b.x=clampB(b.x);b.z=clampB(b.z);o.position.set(b.x,b.kieppi?b.y-0.18:b.y,b.z);o.rotation.set(0,b.heading,0);animBird(o.userData.n,{t,fly:b.fly,kind:'teeri',seed:b.seed});}

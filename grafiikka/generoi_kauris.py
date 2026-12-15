@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Metsäkauris (pukki + naaras) nodeiksi, sama sopimus ja solmut kuin peura.glb (generoi_elaimet.py).
+Sarvet eivät ole enää mallissa: pukilla on pään päällä tyhjät kiinnitysnodet sarvi_v / sarvi_o (paa-noden lapsia, lisätty
+solmulistan loppuun), joihin peli kokoaa sarvet sarvet.glb:n paloista (ks. mallit/elaimet/LUEMINUT_sarvet.md).
 Aja: python3 generoi_kauris.py -> mallit/elaimet/kauris.glb, kauris_naaras.glb + /workspace/jahti_varmuus/kauris_esikatselu.png"""
 import os, math, json, struct
 import numpy as np
@@ -17,10 +19,6 @@ def kauris(pukki=True):
     for s,sv in ((1,"v"),(-1,"o")):
         L.append((ell((s*.065,1.0,.38),(.05,.025,.01),EAR,4,3,rz=s*40),"korva_"+sv))
         L.append((box((s*.045-.006,.94,.46),(s*.045+.006,.95,.47),BK),"paa"))  # silmä
-        if pukki:  # lyhyet 3-haaraiset sarvet
-            L.append((box((s*.03-.008,.97,.4),(s*.03+.008,1.15,.416),AN,rz=-s*8),"paa"))
-            L.append((box((s*.034-.006,1.04,.41),(s*.034+.006,1.05,.47),AN,rx=-30),"paa"))
-            L.append((box((s*.04-.006,1.10,.36),(s*.04+.006,1.11,.4),AN,rx=20),"paa"))
     legs4(L,.065,.24,-.24,.52,RGD,rx=.02,rz=.024,seg=4,ring=3)
     for s,sv in ((1,"v"),(-1,"o")):
         for z,e in ((.24,"e"),(-.24,"t")): L.append((box((s*.065-.015,0,z-.015),(s*.065+.015,.035,z+.025),BK),f"jalka_{e}{sv}"))
@@ -31,6 +29,24 @@ def kauris(pukki=True):
        "hanta":("runko",(0,.67,-.32))}
     assert list(N)==list(peura()[1]), "solmujärjestys poikkeaa peurasta"
     return L,N
+
+# sarvien kiinnityskohdat (maailmakoordinaatit, m): pään päällä, ruusukkeen kohta; v = +X (eläimen vasen)
+SARVI_KAURIS={"sarvi_v":("paa",(.032,.975,.40)),"sarvi_o":("paa",(-.032,.975,.40))}
+
+def lisaa_tyhjat_nodet(name,N,tyhjat):
+    """Lisää write():n tekemään glb:hen meshittömät nodet solmulistan loppuun (olemassa olevien indeksit ennallaan).
+    tyhjat = {nimi: (vanhempi, maailmakoordinaatti)}; translation = suhteessa vanhemman pivotiin."""
+    path=os.path.join(OUT,name+".glb"); b=open(path,"rb").read()
+    jl=struct.unpack("<I",b[12:16])[0]; gl=json.loads(b[20:20+jl]); bins=b[20+jl+8:]
+    names=[n["name"] for n in gl["nodes"]]
+    for nm,(par,pos) in tyhjat.items():
+        pp=np.array(N[par][1],float)
+        gl["nodes"].append({"name":nm,"translation":[round(float(v),6) for v in np.array(pos,float)-pp]})
+        gl["nodes"][names.index(par)].setdefault("children",[]).append(len(gl["nodes"])-1)
+    js=json.dumps(gl).encode(); js+=b" "*((4-len(js)%4)%4)
+    with open(path,"wb") as f:
+        f.write(struct.pack("<III",0x46546C67,2,12+8+len(js)+8+len(bins)))
+        f.write(struct.pack("<II",len(js),0x4E4F534A)+js+struct.pack("<II",len(bins),0x004E4942)+bins)
 
 def render(t,c,yaw,s,W,H):
     from PIL import Image, ImageDraw
@@ -48,6 +64,7 @@ if __name__=="__main__":
     res=[]
     for nm,pk in (("kauris",True),("kauris_naaras",False)):
         L,N=kauris(pk); res.append((nm,write(nm,L,N)))
+        if pk: lisaa_tyhjat_nodet(nm,N,SARVI_KAURIS)
     res.append(("peura (vrt.)",write("_tmp_peura",*peura()))); os.remove(os.path.join(OUT,"_tmp_peura.glb"))
     s=300; W,H=520,500; out=Image.new("RGB",(W*3,H*2+20),(236,236,230)); d=ImageDraw.Draw(out)
     for j,(nm,(t,c)) in enumerate(res):

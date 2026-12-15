@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 export const VERSIO = pkg.version;
-export const PAIVA = '24.10.2026';
+export const PAIVA = '15.12.2026';
 
 function lyhyt(s) {
   const t = String(s || '').trim();

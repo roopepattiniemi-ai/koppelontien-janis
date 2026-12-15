@@ -47,3 +47,19 @@ CC BY -lisenssin Freesound-äänet (Benboncan 65888, Pierre Grandjean 125974, Yl
 Musiikki ja tekstit on sävelletty ja kirjoitettu itse, eikä niissä ole ulkoisia sämplejä (poikkeus: musiikki_aloitus käyttää yllä mainittuja CC BY -äänitteitä). Myös baarin taustaäänet ovat synteesiä, ja nauru tehtiin Piperillä.
 
 - Koiran seisontahaukku (sfx_koira_seisonta): "Distant Foxhunt" by Benboncan (https://freesound.org/s/65888/), CC BY 4.0, muokattu.
+
+## Metso, hirvi ja kuutamoinen iltajahti (15.12.2026)
+Käsittely tehtiin ffmpegillä, numpylla ja scipylla (generoi_metso_hirvi_ilta.py, kansiossa /workspace/jahti_aanet/metso_hirvi_ilta/): leikkaus, suodatus, häivytykset, loudnorm (sfx noin I=-16, amb noin I=-22, TP=-1,5) ja muunnos 44,1 kHz stereoksi (.ogg libvorbis q5 ja .mp3 160k). Alkuperäiset ladatut tallenteet ovat samassa kansiossa alikansiossa lahteet/.
+
+| Pelin tiedosto | Alkuperäinen otsikko | Lähde | Tekijä | Lisenssi | Muutokset |
+|---|---|---|---|---|---|
+| sfx_metso_pyrahdys | – | itse syntetisoitu (numpy/scipy) | Musiikkibotti | ei lisenssirajoitusta | metson kova lentoonlähtö: alkuräjähdys ja hidastuvat raskaat siiveniskut, metsän kaiku, 2,1 s |
+| amb_metso_1 | Auerhahn.ogg ("Balzgesang des Auerhahns (Tetrao urogallus)", metson soidinlaulu) | https://commons.wikimedia.org/wiki/File:Auerhahn.ogg | Jugrü | CC BY-SA 3.0 | 4,90–9,05 s (4,15 s): kiihtyvä naksutus, korkkaus ja hionta; ylipäästö 250 Hz, häivytykset, loudnorm -22 LUFS |
+| sfx_hirvi_askeleet_lumi_loop | Walking through snow.mp3 ("Walking through snow in Berlin, Germany") | https://commons.wikimedia.org/wiki/File:Walking_through_snow.mp3 | Lukas Beck | CC BY 4.0 | samat askelkohdat kuin sfx_askel_lumi_1..4 (0,55 s, 1,65 s, 2,65 s, 4,0 s), hidastettu 0,8-kertaiseksi, lisätty syntetisoitu matala tömähdys ja lumen kahahdus, 8 askelta 0,75 s välein, saumaton 6 s loop, hiljainen syntetisoitu pohjakohina, loudnorm -16 LUFS |
+| amb_hirvi_ynahdys_1 | Moose sound effect.wav | https://commons.wikimedia.org/wiki/File:Moose_sound_effect.wav | Zagzav12 | CC0 | yksi ynähdys 23,40–25,15 s (1,75 s), kaistanpäästö 70 Hz–6 kHz, häivytykset, loudnorm -22 LUFS |
+| amb_ilta_kuutamo_loop | – | itse syntetisoitu (numpy/scipy) | Musiikkibotti | ei lisenssirajoitusta | hiljainen pakkasyön humina ja 9 satunnaista jään rasahdusta tai pakkasen naksahdusta, saumaton 48 s loop (3 s ristihäivytys), loudnorm -26 LUFS (hiljainen tausta) |
+
+Tekijämaininnat pelin krediitteihin:
+- Metson soidin (amb_metso_1): "Auerhahn.ogg" by Jugrü (https://commons.wikimedia.org/wiki/File:Auerhahn.ogg), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), muokattu. CC BY-SA 3.0 edellyttää, että muokattu äänitiedosto jaetaan samalla tai yhteensopivalla lisenssillä.
+- Hirven askeleet lumessa (sfx_hirvi_askeleet_lumi_loop): "Walking through snow" by Lukas Beck (https://commons.wikimedia.org/wiki/File:Walking_through_snow.mp3), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), muokattu.
+- Hirven ynähdys (amb_hirvi_ynahdys_1) on CC0, joten mainintaa ei vaadita.
