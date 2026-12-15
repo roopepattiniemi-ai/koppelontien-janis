@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { kelpoVuorokausi, vuorokausiKayttoon, revontuletPaalla, VUOROKAUSI_OLETUS } from '../logic/vuorokausi.js';
 import { lataaAsetukset, talletaAsetukset, oletusAsetukset } from '../logic/asetukset.js';
 import { metsoPyrahtaa, METSO_FLUSH } from '../logic/metso.js';
@@ -6,6 +7,7 @@ import { hirviAjoAlkaa, hirviAjoLoppuu, hirviEsta, HIRVI_AJO_M, HIRVI_PALUU_M, H
 import { Dog, D, HEAR_CMD } from '../logic/dog.js';
 import { gpsTapahtuma } from '../logic/gps.js';
 import { sarviAsetus, sarviSiementa } from '../logic/sarvet.js';
+import { kuulokeTila, KUULOKE_DB, KUULOKE_KERROIN } from '../logic/kuulokkeet.js';
 
 let n = 0;
 const t = (name, f) => { f(); n++; console.log('ok', name); };
@@ -115,6 +117,23 @@ t('sarvet: sama siemen sama kokoonpano, eri siemen eri', () => {
   assert.match(k.pohja, /^kauris_runko_/);
   assert.ok(k.piikit.length <= 2);
   assert.notEqual(a.laji, k.laji);
+});
+
+t('kuulokkeet: vain jalkaisin, autoon noustessa pois', () => {
+  assert.equal(kuulokeTila(false, { jalassa: true, vaihda: true }), true);
+  assert.equal(kuulokeTila(true, { jalassa: true, vaihda: true }), false);
+  assert.equal(kuulokeTila(true, { jalassa: true }), true);
+  assert.equal(kuulokeTila(false, { jalassa: false, vaihda: true }), false);
+  assert.equal(kuulokeTila(true, { jalassa: false }), false);
+  assert.equal(kuulokeTila(true, { jalassa: true, autoon: true }), false);
+  assert.equal(kuulokeTila(true, { jalassa: false, autoon: true, vaihda: true }), false);
+  assert.equal(KUULOKE_DB, -4);
+  assert.ok(Math.abs(KUULOKE_KERROIN - 10 ** (-4 / 20)) < 1e-9);
+  const src = fs.readFileSync(new URL('../public/main.js', import.meta.url), 'utf8');
+  assert.match(src, /e\.code==='KeyO'/);
+  assert.match(src, /e\.code==='KeyL'/);
+  assert.match(src, /e\.code==='KeyH'/);
+  assert.match(src, /kuulokeTila\(kuulokkeet,\{jalassa:false,autoon:true\}\)/);
 });
 
 console.log(n + ' tests');

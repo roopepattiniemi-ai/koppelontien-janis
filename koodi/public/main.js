@@ -7,6 +7,7 @@ import * as AL from '/aloitus.js';
 import { uusiRadio, radioKomento, radioEtene, radioKuva, radioSovita, radioVoimakkuus, radioSuodin, radioAlkuOffset, radioJatka, radioPuuttuu, onValipuhe } from '/logic/radio.js';
 import { lataaAsetukset, talletaAsetukset, RES_SKAALA, NAKYVYYS, lataaLaatu, LAATUNIMI } from '/logic/asetukset.js';
 import { kelpoVuorokausi, revontuletPaalla } from '/logic/vuorokausi.js';
+import { kuulokeTila, kuulokeSuodin, kuulokeVoimakkuus, KUULOKE_KERROIN } from '/logic/kuulokkeet.js';
 import { hirviEsta } from '/logic/hirvi.js';
 import { gpsMerkit, gpsPino, gpsTapahtuma } from '/logic/gps.js';
 import { nouseKyytiin, hyppaaUlos } from '/logic/kyyti.js';
@@ -162,7 +163,8 @@ function kaytaValoa(v){vk=kelpoVuorokausi(v);const P=VALO[vk];scene.background.s
   if(window._sky?.material)window._sky.material.color.set(P.sky);const yo=vk==='kuutamo';kuu.visible=yo;tahdet.visible=yo;revontuliRyhma.visible=yo&&revontuli;}
 function asetaVuorokausi(v,{pakko=false}={}){if(vkLukko&&!pakko)return vk;if(pakko)vkLukko=true;kaytaValoa(v);return vk;}
 asetaVuorokausi(vk);
-addEventListener('keydown',e=>{if(e.code!=='KeyL'||e.repeat||!window.__peliAlkanut)return;otsaPaatos=!otsaPaalla();say(otsaPaatos?'Otsalamppu päällä':'Otsalamppu pois');});
+addEventListener('keydown',e=>{if(e.code==='KeyL'&&!e.repeat)setLaatu(LN[(LN.indexOf(laatu)+1)%3],'k');});
+addEventListener('keydown',e=>{if(e.code==='KeyO'&&!e.repeat&&window.__peliAlkanut){otsaPaatos=!otsaPaalla();say(otsaPaatos?'Otsalamppu päällä':'Otsalamppu pois');}});
 function treeLOD(dt){cam.updateMatrixWorld();const dv=cam.getWorldDirection(new THREE.Vector3()),cx=cam.position.x,cz=cam.position.z;lodT+=dt;
   if(lodT<0.25&&Math.hypot(cx-lodX,cz-lodZ)<6&&dv.dot(lodD)>0.97)return;lodT=0;lodX=cx;lodZ=cz;lodD.copy(dv);
   const Q=LAATU[laatu],nk=nakyKerroin(),rn=Q.rn*nk,rf=Q.rf*nk,rn2=rn*rn,rf2=rf*rf;PM.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);FR.setFromProjectionMatrix(PM);
@@ -397,12 +399,14 @@ const ALLSND=['sfx_kivaari_laukaus','sfx_kivaari_lataus','sfx_teeri_pyrahdus_1',
 // ---------- autoradio: isäntä arpoo, vieras kelautuu samaan kohtaan ----------
 const CH=[{n:'Parkano Rock',k:'parkano'},{n:'Jalasjärven Country',k:'country'},{n:'Koppelontien Tekno',k:'tekno'}];
 const RS=uusiRadio(WSEED^0x51ed);
-const radio={on:false,ch:0,song:0,src:null,out:null,showT:0};
+const radio={on:false,ch:0,song:0,src:null,out:null,kuulo:null,showT:0};
+let kuulokkeet=false;
 let radioHb=0,radioKesken=false,radioLoppui=false,radioTok=0;
 function peilaaRadio(){radio.on=!!RS.on;radio.ch=RS.ch|0;radio.song=RS.song|0;}
 async function rbuf(n){if(buf[n])return buf[n];if(!rbuf.k)rbuf.k={};if(!rbuf.k[n])rbuf.k[n]=(async()=>{await loadSnd(n);const b=buf[n];if(!b)delete buf[n];delete rbuf.k[n];return b;})();return rbuf.k[n];}
 function radioOut(){if(radio.out)return radio.out;const su=radioSuodin(true,false);const hp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=su.hp;const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=su.lp;
   const g=AC.createGain();g.gain.value=radioVoimakkuus(true,false);const c3=A3.chain({ref:2,max:250,roll:1.6});c3.far=false;hp.connect(lp).connect(g).connect(c3.g);radio.out={hp,lp,g,c3};return radio.out;}
+function kuulokeOut(){if(radio.kuulo)return radio.kuulo;const su=kuulokeSuodin();const hp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=su.hp;const peak=AC.createBiquadFilter();peak.type='peaking';peak.frequency.value=su.peakHz;peak.Q.value=0.7;peak.gain.value=su.peakDb;const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=su.lp;const g=AC.createGain();g.gain.value=0;hp.connect(peak).connect(lp).connect(g).connect(AC.destination);radio.kuulo={hp,lp,peak,g};return radio.kuulo;}
 function radioStop(){if(radio.src){radio.src.onended=null;try{radio.src.stop();}catch{}radio.src=null;}}
 function radioOff(){radioStop();radioKesken=false;radioLoppui=false;}
 async function radioHerata(){if(!AC||!AL.aanetPaalla())return;if(AC.state==='suspended'){try{await AC.resume();}catch{}}if(RS.on&&!radio.src&&!radioKesken&&!radioLoppui)radioSoita(RS.pos);}
@@ -413,7 +417,7 @@ async function radioSoita(offset){if(!AC||!RS.on||!RS.clip){radioOff();return;}
   if(!b){radioKesken=false;if(!isGuest()&&radioPuuttuu(RS)){lahetaRadio();radioSoita(0);}return;}
   let off=offset||0;if(isGuest())off+=Math.max(0,AC.currentTime-alku);
   const al=radioAlkuOffset(off,b.duration);radioKesken=false;if(al.ohi){radioLoppui=true;RS.pos=b.duration;return;}
-  const s=AC.createBufferSource();s.buffer=b;const sg=AC.createGain();sg.gain.value=(clip.includes('juonto_')||onValipuhe(clip))?1.15:1;s.connect(sg).connect(radioOut().hp);
+  const s=AC.createBufferSource();s.buffer=b;const sg=AC.createGain();sg.gain.value=(clip.includes('juonto_')||onValipuhe(clip))?1.15:1;s.connect(sg);sg.connect(radioOut().hp);sg.connect(kuulokeOut().hp);
   s.onended=()=>{if(radio.src!==s)return;radio.src=null;radioLoppui=true;};
   radio.src=s;try{s.start(0,al.off);}catch{try{s.start();}catch{}}RS.pos=al.off;peilaaRadio();}
 function lahetaRadio(){peilaaRadio();if(NET?.peer&&!isGuest())NET.send(radioKuva(RS));}
@@ -455,6 +459,8 @@ const keys={};addEventListener('keydown',e=>{keys[e.code]=true;
   if(!pl.inCar&&e.code==='KeyC'){pl.crouch=!pl.crouch;say(pl.crouch?'Kyykyssä':'Seisoo');return;}
   if(pl.inCar){if(e.code==='KeyR'){radioNappi('on');return;}
     if(e.code==='Tab')return;if(e.code==='KeyQ'){radioNappi('ch');return;}}
+  if(!pl.inCar&&e.code==='KeyH'&&!e.repeat){kuulokkeet=kuulokeTila(kuulokkeet,{jalassa:true,vaihda:true});say(kuulokkeet?'Kuulokkeet päällä':'Kuulokkeet pois');if(kuulokkeet)radio.showT=2.5;return;}
+  if(!pl.inCar&&kuulokkeet&&!e.repeat&&$('menu').style.display!=='flex'&&(e.code==='ArrowLeft'||e.code==='ArrowRight')){radioNappi('ch');return;}
 
   if(gpsMode&&(e.code==='Equal'||e.code==='Minus'||e.code==='NumpadAdd'||e.code==='NumpadSubtract')){gpsSpan=Math.max(150,Math.min(1600,gpsSpan*(e.code.includes('Equal')||e.code.includes('Add')?0.7:1.43)));say('GPS-zoom '+Math.round(gpsSpan)+' m');return;}
   if(e.code==='Equal'||e.code==='Minus'||e.code==='NumpadAdd'||e.code==='NumpadSubtract'){asetaRes(resI+(e.code.includes('Equal')||e.code.includes('Add')?1:-1),true);}
@@ -475,7 +481,7 @@ const keys={};addEventListener('keydown',e=>{keys[e.code]=true;
       play('sfx_vitara_ovi_auki',{gain:carVol(.7)});const p=car.exitPos(was||'kuski');pl.x=p.x;pl.z=p.z;
       if(alone){play('sfx_vitara_sammutus',{gain:carVol(.6)});if(engine){for(const k in engine)engine[k]?.s.stop();engine=null;}}
       setTimeout(()=>play('sfx_vitara_ovi_kiinni',{gain:carVol(.7)}),500);say(naruKyydissa&&!isGuest()?'Nousit autosta – koira hyppäsi ulos ja pysyy narussa':hop?'Nousit autosta – koira hyppäsi ulos':'Nousit autosta');}
-    else{const r=car.canEnter({x:pl.x,z:pl.z});if(!r.ok){if(Math.hypot(pl.x-car.x,pl.z-car.z)<3)say(r.syy);}else{pl.inCar=true;pl.raise=0;pl.seat=NET?.peer&&NET.last?.inCar?seatFor(NET.last.seat):'kuski';const nousi=!isGuest()&&nouseKyytiin(dog);if(nousi){const c0=car.cargo(0);dog.x=c0.x;dog.z=c0.z;dog.dir=car.heading;hopSnd(c0.x,c0.z);}play('sfx_vitara_ovi_auki',{gain:carVol(.7)});
+    else{const r=car.canEnter({x:pl.x,z:pl.z});if(!r.ok){if(Math.hypot(pl.x-car.x,pl.z-car.z)<3)say(r.syy);}else{pl.inCar=true;kuulokkeet=kuulokeTila(kuulokkeet,{jalassa:false,autoon:true});pl.raise=0;pl.seat=NET?.peer&&NET.last?.inCar?seatFor(NET.last.seat):'kuski';const nousi=!isGuest()&&nouseKyytiin(dog);if(nousi){const c0=car.cargo(0);dog.x=c0.x;dog.z=c0.z;dog.dir=car.heading;hopSnd(c0.x,c0.z);}play('sfx_vitara_ovi_auki',{gain:carVol(.7)});
       setTimeout(()=>{play('sfx_vitara_ovi_kiinni',{gain:carVol(.7)});if(!engine){play('sfx_vitara_kaynnistys',{gain:carVol(.7)});setTimeout(()=>{if((pl.inCar||NET?.last?.inCar)&&!engine)engine=engineStart();},1200);}},500);say(nousi?'Autossa – koira kyydissä, naru pysyy. W/S kaasu, A/D ohjaus, R radio, Q kanava, E ulos':'Autossa – W/S kaasu/jarru, A/D ohjaus, R radio, Q kanava, E ulos');}}}
   if(e.code==='KeyR'&&!pl.inCar&&WP.weapon==='kivaari'){if(WP.rifleShells<3&&WP.reloadT<=0){WP.rifleShells=3;WP.startReload();play('sfx_kivaari_lataus',{gain:.8});say('Kivääri ladattu');}return;}
   if(e.code==='KeyR'&&!pl.inCar&&pl.shells<2&&vm.reload<=0){pl.shells=2;vm.startReload();play('sfx_haulikko_lataus',{gain:.8});say('Ladattu');}});
@@ -806,6 +812,7 @@ function naytaPelaajaPuhe(rivi,role,x,z){const el=$('puhe');if(!el)return;el.rep
 function kieltaydyHypysta(){if(!window.__peliAlkanut||pl.inCar||loppuOn||lehtiOn||lukuOn||editorOn||!hyppySallittu(hyppyCd))return;const rivi=seuraavaHyppy(hyppyEd);hyppyEd=rivi;hyppyCd=1.5;luovutus=0.7;naytaPelaajaPuhe(rivi,ME,pl.x,pl.z);NET?.send({t:'hyppy',rivi,role:ME,x:pl.x,z:pl.z});}
 function varmistaFsdNappi(){const gd=$('gps');if(!gd||$('fsd-nappi'))return;const b=document.createElement('button');b.id='fsd-nappi';b.type='button';b.textContent='FSD';b.title='Kutsu Vitara';b.style.cssText='position:absolute;right:6px;top:6px;z-index:3;pointer-events:auto;font:700 13px sans-serif;padding:4px 8px;background:#ffe14a;color:#111;border:2px solid #111;cursor:pointer';b.addEventListener('click',e=>{e.stopPropagation();kutsuFsd();});gd.appendChild(b);}
 varmistaFsdNappi();
+{const el=document.createElement('div');el.id='kuuloke-ikoni';el.textContent='🎧';el.title='Kuulokkeet';el.style.cssText='display:none;position:absolute;right:12px;top:78px;font-size:22px;line-height:1;pointer-events:none;filter:drop-shadow(0 1px 1px #000)';$('hud')?.appendChild(el);}
 function varmistaKylaAanet(){if(!AC||buf._kyla)return;buf._kyla=1;const f0={matala:90,kimea:280,juoru:190,karhea:130};
   for(const nimi in f0)buf['kyla_'+nimi]=syntaa(AC.sampleRate,0.62,(t,i)=>{const env=Math.sin(Math.min(1,t/0.08)*Math.PI)*Math.exp(-t*3.2),syl=Math.sin(t*14*Math.PI)>0?1:0.2,karhea=nimi==='karhea'?((i*17%100)/100-0.5)*0.55:0,f=f0[nimi];
     return Math.max(-1,Math.min(1,env*syl*(Math.sin(2*Math.PI*f*t)*0.55+Math.sin(2*Math.PI*f*2.6*t)*0.28+Math.sin(2*Math.PI*f*3.4*t)*0.12+karhea)));});
@@ -825,11 +832,14 @@ function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),0
   else if(fsd.on&&!isGuest()){if(NET?.last?.inCar)fsdSeis('FSD perui – autossa istutaan');else{const r=fsdPaivita(fsd,car,dt);if(r){if(r.tapahtuma){if(r.teksti)say(r.teksti);if(NET?.peer&&ME==='h')NET.send(fsdViesti(0,r.teksti));}else{car.update(dt,{throttle:r.throttle,steer:r.steer});car.steer=r.steer;}}}}
   if(engine){const v=Math.min(1,Math.abs(car.speed)/16),r=0.8+0.7*v,eg=pl.inCar?0.5:2;for(const k in engine)if(engine[k]){engine[k].s.playbackRate.value=r;engine[k].setPos?.(car.x,car.y+0.8,car.z);}if(engine.idle)engine.idle.g.gain.value=0.25*(1-v)*eg;if(engine.drive)engine.drive.g.gain.value=0.25*v*eg;}
   radioTick(dt);
-  if(A3?.out)A3.out.gain.value=aset.yleinen??1;
-  {const y=aset.yleinen??1,yo=vk==='kuutamo';
+  if(pl.inCar)kuulokkeet=kuulokeTila(kuulokkeet,{jalassa:false,autoon:true});
+  const maailma=(kuulokkeet&&!pl.inCar)?KUULOKE_KERROIN:1;
+  if(A3?.out)A3.out.gain.value=(aset.yleinen??1)*maailma;
+  {const y=(aset.yleinen??1)*maailma,yo=vk==='kuutamo';
     if(amb?.g){const t=(yo?0.045:0.21)*y;amb.g.gain.value+=(t-amb.g.gain.value)*Math.min(1,dt*1.4);}
     if(yoAmb?.g){const t=(yo?0.22:0)*y;yoAmb.g.gain.value+=(t-yoAmb.g.gain.value)*Math.min(1,dt*1.4);}}
-  if(radio.out){const o=radio.out;o.c3.setPos?.(car.x,car.y+1,car.z);A3.setPos(o.c3,car.x,car.y+1,car.z);const open=doorT>0;const su=radioSuodin(pl.inCar,open);o.hp.frequency.value=su.hp;o.lp.frequency.value=su.lp;o.g.gain.value=radioVoimakkuus(pl.inCar,open)*(aset.radio??1);o.c3.lp.frequency.value=pl.inCar?18000:open?8000:2200;}
+  if(radio.out){const o=radio.out;o.c3.setPos?.(car.x,car.y+1,car.z);A3.setPos(o.c3,car.x,car.y+1,car.z);const open=doorT>0;const su=radioSuodin(pl.inCar,open);o.hp.frequency.value=su.hp;o.lp.frequency.value=su.lp;const jalalla=kuulokkeet&&!pl.inCar;o.g.gain.value=(jalalla?0:radioVoimakkuus(pl.inCar,open))*(aset.radio??1);o.c3.lp.frequency.value=pl.inCar?18000:open?8000:2200;
+    if(AC){const k=kuulokeOut(),ks=kuulokeSuodin();k.hp.frequency.value=ks.hp;k.lp.frequency.value=ks.lp;k.peak.frequency.value=ks.peakHz;k.peak.gain.value=ks.peakDb;k.g.gain.value=jalalla&&RS.on?kuulokeVoimakkuus()*(aset.radio??1):0;}}
   if(A3){A3.updateListener(cam);ambT-=dt;if(ambT<=0){ambT=15+Math.random()*30;const a=Math.random()*6.28,d=80+Math.random()*250,n=['amb_korppi_1','amb_korppi_2','amb_tikka_1'][Math.random()*3|0];play3d(n,{x:pl.x+Math.cos(a)*d,y:12,z:pl.z+Math.sin(a)*d,gain:1.5,ref:25,max:1500});}
     }
   carObj.rotation.order='YXZ';carObj.position.set(car.x,car.y,car.z);carObj.rotation.set(-car.pitch,Math.PI-car.heading,-car.roll);
@@ -842,7 +852,7 @@ function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),0
   if(pl.moving){const sp=pl.crouch?0.7:keys.ShiftLeft?4:1.6;let nx=pl.x+(-Math.sin(pl.yaw)*f+Math.cos(pl.yaw)*s)*sp*dt,nz=pl.z+(-Math.cos(pl.yaw)*f-Math.sin(pl.yaw)*s)*sp*dt;const laatikot=[poytaLaatikko(CABIN),pelinKoneLaatikko(CABIN)];
     const estaa=(x1,z1)=>laatikot.some(b=>poytaEstaa(pl.x,pl.z,x1,z1,b));
     if(estaa(nx,nz)){if(!estaa(nx,pl.z))nz=pl.z;else if(!estaa(pl.x,nz))nx=pl.x;else{nx=pl.x;nz=pl.z;}}pl.x=nx;pl.z=nz;stepT-=dt;}pl.x=clampB(pl.x);pl.z=clampB(pl.z);
-  if(walk)walk.g.gain.value=(pl.moving?0.4:0)*(aset.yleinen??1);
+  if(walk)walk.g.gain.value=(pl.moving?0.4:0)*(aset.yleinen??1)*((kuulokkeet&&!pl.inCar)?KUULOKE_KERROIN:1);
   interior.g.position.copy(carObj.position);interior.g.rotation.copy(carObj.rotation);interior.g.visible=interior.loaded;
   // Sisänäkymässä ulkokori (vitara_kori, DoubleSide) peitti tuulilasin/ikkunat/radion/lattian 0.2–1.1 m päässä kamerasta → piiloon
   {const kori=carObj.getObjectByName('vitara_kori');if(kori)kori.visible=!(pl.inCar&&interior.loaded);if(interior.extra)interior.extra.visible=pl.inCar;}
@@ -926,7 +936,7 @@ function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),0
     const dd=Math.hypot(dog.x-pl.x,dog.z-pl.z),brg=((Math.atan2(dog.x-pl.x,-(dog.z-pl.z))*180/Math.PI)+360)%360,SU=['P','KO','I','KA','E','LO','L','LU'][Math.round(brg/45)%8];
     c.fillStyle='#000a';c.fillRect(0,W-30,W,30);c.fillStyle='#fff';c.font='bold 11px monospace';c.fillText(`Koira ${dd<1000?Math.round(dd)+' m':(dd/1000).toFixed(1)+' km'} ${SU} ${Math.round(brg)}°`,4,W-17);c.fillText((dog.riding?'kyydissä':STATE_FI[dog.state])+(dog.sniffing?' · haistelee':'')+(dog.barking?' · haukkuu':''),4,W-4);c.fillText(Math.round(gpsSpan)+' m',W-48,12);
     if((gpsImgT-=dt)<=0){gpsImgT=0.1;$('gpsi').src=$('gpsc').toDataURL();}}
-  {const rp=$('radio');rp.style.display='none';if(interior.loaded&&(radio._d!==radio.on+''+radio.ch)){radio._d=radio.on+''+radio.ch;interior.drawRadio(radio.on,CH[radio.ch].n,FREQ[CH[radio.ch].k]);}radio.showT-=dt;$('radioch').textContent=CH[radio.ch].n;$('radioname').style.display=pl.inCar&&radio.showT>0?'block':'none';$('radioname').textContent='📻 '+CH[radio.ch].n;}
+  {const rp=$('radio');rp.style.display='none';if(interior.loaded&&(radio._d!==radio.on+''+radio.ch)){radio._d=radio.on+''+radio.ch;interior.drawRadio(radio.on,CH[radio.ch].n,FREQ[CH[radio.ch].k]);}radio.showT-=dt;$('radioch').textContent=CH[radio.ch].n;$('radioname').style.display=(pl.inCar||kuulokkeet)&&radio.showT>0?'block':'none';$('radioname').textContent='📻 '+CH[radio.ch].n;const ki=$('kuuloke-ikoni');if(ki)ki.style.display=kuulokkeet&&!pl.inCar?'block':'none';}
   if((msgT-=dt)<=0)$('msg').textContent='';
   {const autoH=$('autohje');if(autoH)autoH.style.display=pl.inCar&&$('menu').style.display!=='flex'?'block':'none';const msgEl=$('msg');if(msgEl){if(pl.inCar){msgEl.style.top='44px';msgEl.style.bottom='auto';}else{msgEl.style.top='';msgEl.style.bottom='';}}
     fpsHudN++;fpsHudT+=dt;const fn=$('fpsnaytto');if(fn){if(!aset.fps)fn.style.display='none';else if(fpsHudT>=0.5){fn.style.display='block';fn.textContent=Math.round(fpsHudN/fpsHudT)+' FPS';fpsHudN=0;fpsHudT=0;}}}
