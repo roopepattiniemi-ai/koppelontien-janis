@@ -5,6 +5,7 @@ import { metsoPyrahtaa, METSO_FLUSH } from '../logic/metso.js';
 import { hirviAjoAlkaa, hirviAjoLoppuu, hirviEsta, HIRVI_AJO_M, HIRVI_PALUU_M, HIRVI_KUULU } from '../logic/hirvi.js';
 import { Dog, D, HEAR_CMD } from '../logic/dog.js';
 import { gpsTapahtuma } from '../logic/gps.js';
+import { sarviAsetus, sarviSiementa } from '../logic/sarvet.js';
 
 let n = 0;
 const t = (name, f) => { f(); n++; console.log('ok', name); };
@@ -90,6 +91,30 @@ t('hirvi-ajo alkaa irti narusta 40 m sisällä ja päättyy 30 m tai tänne', ()
   ei.state = D.HAKU; ei.rand = () => 0.95;
   ei.update(0.1, { player: { x: 300, z: 0 }, hares: [], hirvet: [{ x: 15, z: 0, alive: true }] });
   assert.equal(ei.state, D.HAKU);
+});
+
+t('sarvet: sama siemen sama kokoonpano, eri siemen eri', () => {
+  const a = sarviAsetus('hirvi', 1);
+  assert.deepEqual(sarviAsetus('hirvi', 1), a);
+  assert.deepEqual(sarviAsetus('hirvi', sarviSiementa(99, 1)), sarviAsetus('hirvi', sarviSiementa(99, 1)));
+  assert.equal(sarviSiementa(10, 3), sarviSiementa(10, 3));
+  assert.notEqual(sarviSiementa(10, 3), sarviSiementa(11, 3));
+  assert.notEqual(sarviSiementa(10, 3), sarviSiementa(10, 4));
+  let eriH = false, eriK = false;
+  for (let s = 2; s < 40; s++) {
+    assert.deepEqual(sarviAsetus('hirvi', s), sarviAsetus('hirvi', s));
+    assert.deepEqual(sarviAsetus('kauris', s), sarviAsetus('kauris', s));
+    if (JSON.stringify(sarviAsetus('hirvi', s)) !== JSON.stringify(a)) eriH = true;
+    if (JSON.stringify(sarviAsetus('kauris', s)) !== JSON.stringify(sarviAsetus('kauris', 1))) eriK = true;
+  }
+  assert.ok(eriH, 'hirven sarvet eivät vaihdu');
+  assert.ok(eriK, 'kauriin sarvet eivät vaihdu');
+  assert.ok(a.piikit.length >= 3 && a.piikit.length <= 6, 'piikkejä ' + a.piikit.length);
+  assert.match(a.pohja, /^hirvi_lapio_/);
+  const k = sarviAsetus('kauris', 5);
+  assert.match(k.pohja, /^kauris_runko_/);
+  assert.ok(k.piikit.length <= 2);
+  assert.notEqual(a.laji, k.laji);
 });
 
 console.log(n + ' tests');

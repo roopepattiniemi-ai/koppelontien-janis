@@ -373,7 +373,7 @@ const PUUSOLU=8,PUUG=new Map();
 for(const t of TREES){if(/^(kanto|taimi|kaatunut)/.test(t.model||''))continue;const k=Math.floor(t.x/PUUSOLU)+','+Math.floor(t.z/PUUSOLU);(PUUG.get(k)??PUUG.set(k,[]).get(k)).push(t);}
 function puuEdessa(x,z){const gx=Math.floor(x/PUUSOLU),gz=Math.floor(z/PUUSOLU);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const t of PUUG.get((gx+a)+','+(gz+b))||[])if((t.x-x)**2+(t.z-z)**2<5.3)return true;return false;}
 const tiePts=(ROADS.find(r=>r.n==='Koppelontie')?.pts||[]).filter(([x,z])=>Math.abs(x)<560&&Math.abs(z)<560);
-const WL=V9.setupWildlife(scene,{rand:mulberry32(WSEED+1),height,isForest,trees:TREES,play3d:(n,o)=>play3d(n,o),aiInterval,tiePts});
+const WL=V9.setupWildlife(scene,{rand:mulberry32(WSEED+1),height,isForest,trees:TREES,play3d:(n,o)=>play3d(n,o),aiInterval,tiePts,jahtiSeed:WSEED});
 {const puuEste=car.blocked;car.blocked=(x,z)=>puuEste(x,z)||hirviEsta(x,z,WL.critters);}
 window.__jahti={
   get vk(){return vk;},

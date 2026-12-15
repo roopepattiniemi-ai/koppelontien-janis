@@ -2,7 +2,9 @@
 """Hirvisonni nodeiksi, sama sopimus ja solmut kuin kauris.glb / peura.glb (generoi_kauris.py, generoi_elaimet.py):
 metrit, +Y ylös, edessä +Z, origo maassa, COLOR_0, tasasävytys, ei luurankoa; jokainen node = oma mesh pivotin suhteen.
 Solmut: runko, kaula, paa, korva_v, korva_o, jalka_ev, jalka_eo, jalka_tv, jalka_to, hanta (järjestys = peura/kauris).
-Säkäkorkeus ~1,9 m, pitkät jalat, kyttyräinen säkä, roikkuva turpa, kaulaparta, lapiosarvet.
+Säkäkorkeus ~1,9 m, pitkät jalat, kyttyräinen säkä, roikkuva turpa, kaulaparta.
+Sarvet eivät ole mallissa: pään päällä tyhjät kiinnitysnodet sarvi_v / sarvi_o (paa-noden lapsia, solmulistan lopussa),
+joihin peli kokoaa sarvet sarvet.glb:n paloista (ks. LUEMINUT_sarvet.md).
 Lisäksi upotetut node-animaatiot: 'idle' ja 'kavely' (sama askelkuvio kuin v09.js animQuad-kävely).
 Aja: python3 generoi_hirvi.py -> hirvi.glb (tässä kansiossa) + elaimet_esikatselu.png (kauris, metso istuva + lento, hirvi)"""
 import os, sys, math
@@ -11,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..")))
 from generoi_elaimet import ell, box, C, legs4, write, peura, OUT, BK, WH
 from generoi_metso import add_animations, posed, qx, metso, flight_pose
-from generoi_kauris import kauris
+from generoi_kauris import kauris, lisaa_tyhjat_nodet
 
 MO = C("#3E3028"); MOD = C("#2C221C"); MOL = C("#5A4838"); LEGL = C("#A39888"); AN = C("#C2B497"); NOSE = C("#4A3A30")
 PREV = os.path.join(OUT, "elaimet_esikatselu.png")
@@ -30,16 +32,6 @@ def hirvi():
         L.append((box((s * .07 - .012, 1.40, 1.52), (s * .07 + .012, 1.44, 1.545), BK), "paa"))  # sieraimet
         L.append((box((s * .115 - .008, 1.68, 1.18), (s * .115 + .008, 1.70, 1.20), BK), "paa"))   # silmä
         L.append((ell((s * .19, 1.80, 1.04), (.10, .035, .025), MO, 4, 3, rz=s * 25), "korva_" + sv))
-        # lapiosarvet: tyvi + lapio + piikit + kulmahaara
-        L.append((box((s * .09 - .025, 1.78, 1.02), (s * .09 + .025, 1.88, 1.07), AN, rz=-s * 40), "paa"))
-        L.append((box((s * .22 - .02, 1.86, 1.00), (s * .22 + .02, 1.90, 1.08), AN, rz=s * 10), "paa"))
-        L.append((ell((s * .48, 1.98, .98), (.26, .035, .17), AN, 8, 3, rz=s * 22, ry=-s * 8), "paa"))
-        L.append((ell((s * .32, 1.92, 1.16), (.11, .03, .08), AN, 6, 2, rz=s * 15, ry=s * 25), "paa"))  # etulapio
-        for k in range(6):
-            a = math.radians(-60 + k * 24)
-            px, pz = .48 + math.cos(a) * .22, .98 + math.sin(a) * .16
-            py = 1.98 + (px - .48) * math.tan(math.radians(22))
-            L.append((box((s * px - .015, py, pz - .015), (s * px + .015, py + .13, pz + .015), AN, rz=-s * 20), "paa"))
     # pitkät jalat: vaalea sääri + tumma reisi samaan nodeen
     legs4(L, .24, .60, -.62, 1.28, LEGL, rx=.055, rz=.065, seg=5, ring=3)
     for s, sv in ((1, "v"), (-1, "o")):
@@ -55,6 +47,9 @@ def hirvi():
          "hanta": ("runko", (0, 1.66, -.92))}
     assert list(N) == list(peura()[1]), "solmujärjestys poikkeaa peurasta/kauriista"
     return L, N
+
+# sarvien kiinnityskohdat (maailmakoordinaatit, m): ruusuke pään päällä; v = +X (eläimen vasen)
+SARVI_HIRVI = {"sarvi_v": ("paa", (.10, 1.735, 1.10)), "sarvi_o": ("paa", (-.10, 1.735, 1.10))}
 
 def hirvi_anims():
     out = {}
@@ -85,7 +80,7 @@ def render(t, c, yaw, s, W, H, ground=30, elev=0.0):
 
 if __name__ == "__main__":
     from PIL import Image, ImageDraw
-    L, N = hirvi(); th, ch = write("hirvi", L, N); add_animations("hirvi", hirvi_anims())
+    L, N = hirvi(); th, ch = write("hirvi", L, N); add_animations("hirvi", hirvi_anims()); lisaa_tyhjat_nodet("hirvi", N, SARVI_HIRVI)
     kt, kc = posed(*kauris(True), {})
     mL, mN = metso(); ms, msc = posed(mL, mN, {}); mf, mfc = posed(mL, mN, flight_pose(0.25))
     mf = mf + np.array([0, 0.9, 0])                       # lentoasento ilmaan (0,9 m maasta)

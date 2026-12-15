@@ -6,6 +6,7 @@ import { asetaHanskat } from './hahmo.js';
 import { Critter } from '/logic/wild.js';
 import { metsoPyrahtaa } from '/logic/metso.js';
 import { Hirvi } from '/logic/hirvi.js';
+import { sarviAsetus, sarviSiementa } from '/logic/sarvet.js';
 const G='/grafiikka/';const loader=new GLTFLoader();
 export const missing=[];window.__puuttuvat=missing;
 const vc=s=>s.traverse(o=>{if(o.isMesh){if(o.geometry.attributes.color)o.material.vertexColors=true;o.material.flatShading=true;}});
@@ -38,10 +39,20 @@ function animBird(n,{t,fly,kind,seed=0}){if(!n)return;const fv=n.siipi_v,fo=n.si
 // ---------- riista + linnut ----------
 export const FLUSH={koira:15,ihminen:25};
 export const COUNTS={kettu:2,peura:6,kauris:3,orava:8,teeriParvet:4,teeriParvessa:12,korppi:12,tiainen:24};
-export function setupWildlife(scene,{height,isForest,trees,rand=Math.random,play3d=()=>{},aiInterval=()=>0,tiePts=null}){
+const sarviKirja={};let sarviJono=[];
+loader.load(G+'mallit/elaimet/sarvet.glb',gl=>{vc(gl.scene);gl.scene.traverse(o=>{if(o.isMesh&&o.name)sarviKirja[o.name]=o;});const q=sarviJono;sarviJono=null;for(const fn of q)fn();},undefined,()=>{if(!missing.includes('mallit/elaimet/sarvet.glb'))missing.push('mallit/elaimet/sarvet.glb');});
+function liitaSarvet(g,laji,seed){const n=g.userData.n||{},sv=n.sarvi_v,so=n.sarvi_o;if(!sv||!so)return;const cfg=sarviAsetus(laji,seed);const pohja=sarviKirja[cfg.pohja];if(!pohja)return;g.userData.sarvi=cfg;
+  const kasaa=puoli=>{const juuri=new THREE.Group();const s=cfg.mittakaava*(puoli<0?1+cfg.epasym:1);juuri.scale.set(puoli<0?-s:s,s,s);juuri.rotation.z=puoli*cfg.kallistus;
+    const base=pohja.clone();base.position.set(0,0,0);base.rotation.set(0,0,0);base.scale.set(1,1,1);juuri.add(base);
+    const kohdat=pohja.userData.piikkikohdat||[];
+    for(const p of cfg.piikit){const k=kohdat[p.i],pala=sarviKirja[p.pala];if(!k||!pala)continue;const t=pala.clone();const e=k.euler_xyz||[0,0,0],pos=k.p||[0,0,0];t.position.set(pos[0],pos[1],pos[2]);t.rotation.set((e[0]||0)+p.drx,e[1]||0,(e[2]||0)+p.drz);t.scale.setScalar(p.s);base.add(t);}
+    return juuri;};
+  sv.add(kasaa(1));so.add(kasaa(-1));}
+function kunSarvet(fn){if(sarviJono)sarviJono.push(fn);else fn();}
+export function setupWildlife(scene,{height,isForest,trees,rand=Math.random,play3d=()=>{},aiInterval=()=>0,tiePts=null,jahtiSeed=1}){
   const W={critters:[],birds:[],targets:[]};
   const spot=(ok,cx=0,cz=0,R=500)=>{for(let i=0;i<400;i++){const x=cx+(rand()*2-1)*R,z=cz+(rand()*2-1)*R;if(inBounds(x,z,20)&&ok(x,z))return{x,z};}return{x:cx,z:cz};};
-  const add=(kind,n)=>{for(let i=0;i<n;i++){const p=spot((x,z)=>isForest(x,z)&&Math.hypot(x,z)>60),c=new Critter(kind,{...p,seed:(rand()*1e6)|0});const pukki=kind==='kauris'&&rand()<0.5;c.obj=loadModel('mallit/elaimet/'+(kind==='kauris'&&!pukki?'kauris_naaras':kind)+'.glb',kind==='kauris'?kaurisMalli(pukki):FB[kind]());scene.add(c.obj);c.tn=0;W.critters.push(c);
+  const add=(kind,n)=>{for(let i=0;i<n;i++){const p=spot((x,z)=>isForest(x,z)&&Math.hypot(x,z)>60),c=new Critter(kind,{...p,seed:(rand()*1e6)|0});const pukki=kind==='kauris'&&rand()<0.5;c.pukki=kind==='kauris'?pukki:kind==='peura';c.sarviSeed=sarviSiementa(jahtiSeed,(kind==='hirvi'?1:kind==='peura'?2:3)*1000+i);c.obj=loadModel('mallit/elaimet/'+(kind==='kauris'&&!pukki?'kauris_naaras':kind)+'.glb',kind==='kauris'?kaurisMalli(pukki):FB[kind](),()=>{if(kind==='kauris'&&pukki)kunSarvet(()=>liitaSarvet(c.obj,'kauris',c.sarviSeed));});scene.add(c.obj);c.tn=0;W.critters.push(c);
     if(kind!=='kettu')W.targets.push({kind,c,get alive(){return c.alive;},pos:()=>({x:c.x,y:height(c.x,c.z)+(kind==='peura'?0.9:kind==='kauris'?0.55:0.08),z:c.z}),r:kind==='peura'?0.45:kind==='kauris'?0.28:0.08,shoot:()=>c.shoot()});}};
   add('kettu',COUNTS.kettu);add('peura',COUNTS.peura);add('kauris',COUNTS.kauris);add('orava',COUNTS.orava);
   // linnut: teeriparvi koivussa, korpit kiertelevät, tiaiset (pienet varamuodot)
@@ -64,7 +75,7 @@ export function setupWildlife(scene,{height,isForest,trees,rand=Math.random,play
   // hirvi: 1–2, vaeltaa ja ylittää joskus Koppelontien. Ei riistaa.
   const nHirvi=1+(rand()*2|0);W.tiePts=tiePts;
   const hirviPaikka=()=>{const pts=tiePts||[];for(let k=0;k<40&&pts.length;k++){const [ax,az]=pts[(rand()*pts.length)|0];const x=ax+(rand()-.5)*70,z=az+(rand()-.5)*70;if(inBounds(x,z,30)&&isForest(x,z))return{x,z};}return spot((x,z)=>isForest(x,z)&&Math.hypot(x,z)>80);};
-  for(let i=0;i<nHirvi;i++){const p=hirviPaikka(),c=new Hirvi({...p,seed:(rand()*1e6)|0});c.obj=loadModel('mallit/elaimet/hirvi.glb',FB.hirvi());scene.add(c.obj);c.tn=0;W.critters.push(c);}
+  for(let i=0;i<nHirvi;i++){const p=hirviPaikka(),c=new Hirvi({...p,seed:(rand()*1e6)|0});c.pukki=true;c.sarviSeed=sarviSiementa(jahtiSeed,4000+i);c.obj=loadModel('mallit/elaimet/hirvi.glb',FB.hirvi(),()=>kunSarvet(()=>liitaSarvet(c.obj,'hirvi',c.sarviSeed)));scene.add(c.obj);c.tn=0;W.critters.push(c);}
   for(const b of W.birds)if(b.kind!=='metso')W.targets.push({kind:b.kind,b,get alive(){return b.alive;},pos:()=>({x:b.obj.position.x,y:b.obj.position.y+0.15,z:b.obj.position.z}),r:0.2,shoot:()=>{b.alive=false;b.vy=0;}});
   W.update=(dt,{t,player,dog,dogs,addTrack,vieras})=>{const threats=[player,dog];
     for(const c of W.critters){c._acc=(c._acc||0)+dt;if(!c.wounded&&c._acc<aiInterval(Math.hypot(c.x-player.x,c.z-player.z)))continue;const cdt=Math.min(c._acc,0.25);c._acc=0;const was=c.state;c.update(cdt,{threats,player,ok:(x,z)=>inBounds(x,z),vieras:!!vieras,tiePts:W.tiePts});
