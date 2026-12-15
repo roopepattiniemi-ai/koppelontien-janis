@@ -171,9 +171,10 @@ export class Dog {
   _jalkiEdessa(tr){if(!tr)return false;const alku=(this.hukkaIdx??this.idx)+1;let best=null,bd=SCENT_R;
     for(let i=alku;i<tr.length;i++){if(hajuHeikko(tr[i],this.lumi))continue;const d=Math.hypot(tr[i].x-this.x,tr[i].z-this.z);if(d<bd){bd=d;best=i;}}
     if(best==null)return false;this.state=D.AJO;this.idx=best;this.t=0;return true;}
-  update(dt,{hare,hares,critters,player,players,fetch=[],obstacles,ride,puu,lumi,hirvet=[]}={}){
+  update(dt,{hare,hares,critters,player,players,fetch=[],obstacles,ride,puu,lumi,hirvet=[],yeti=null}={}){
     this.t+=dt;this.obstacles=obstacles||null;this.barking=false;this.sniffing=false;this.wag=false;this.lumi=lumi||null;this._nakoEta=0;this._puu=puu;
     if(this.riding){if(ride){this.x=ride.x;this.z=ride.z;if(ride.dir!=null)this.dir=ride.dir;}return;}
+    if(yeti&&yeti.elossa&&yeti.tila!=='kuollut'){const d=Math.hypot(yeti.x-this.x,yeti.z-this.z);if(d<22)this.barking=true;if(d<15&&!this.leashed&&this.state!==D.NARUSSA){const a=Math.atan2(this.z-yeti.z,this.x-yeti.x);this._go(this.x+Math.cos(a)*6,this.z+Math.sin(a)*6,dt,this.speed,true);return;}}
     this._hirviKokeile(hirvet,dt);
     const hs=hares||[hare];
     const veriLista=hs.concat(critters||[]);
