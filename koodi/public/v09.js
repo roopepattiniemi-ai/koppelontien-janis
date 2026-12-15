@@ -6,13 +6,19 @@ import { asetaHanskat } from './hahmo.js';
 import { Critter } from '/logic/wild.js';
 import { metsoPyrahtaa } from '/logic/metso.js';
 import { Hirvi } from '/logic/hirvi.js';
+import { Lumihirvio, lumihirvioPaikka } from '/logic/lumihirvio.js';
+import { Ufo, ufoAlku } from '/logic/ufo.js';
 import { sarviAsetus, sarviSiementa } from '/logic/sarvet.js';
 const G='/grafiikka/';const loader=new GLTFLoader();
 export const missing=[];window.__puuttuvat=missing;
 const vc=s=>s.traverse(o=>{if(o.isMesh){if(o.geometry.attributes.color)o.material.vertexColors=true;o.material.flatShading=true;}});
 // lataa mallin ryhmään; varamuoto näkyy kunnes/jos GLB ei aukea. userData.n = nimetyt nodet
 export function loadModel(path,fb,onLoad){const g=new THREE.Group();g.add(fb);g.userData.n={};
-  loader.load(G+path,gl=>{vc(gl.scene);g.clear();g.add(gl.scene);gl.scene.traverse(o=>{if(o.name)g.userData.n[o.name]=o;});onLoad&&onLoad(gl.scene,g);},undefined,()=>{if(!missing.includes(path))missing.push(path);});return g;}
+  loader.load(G+path,gl=>{vc(gl.scene);g.clear();g.add(gl.scene);gl.scene.traverse(o=>{if(o.name)g.userData.n[o.name]=o;});
+    if(gl.animations&&gl.animations.length){const mixer=new THREE.AnimationMixer(gl.scene);g.userData.mixer=mixer;g.userData.clips={};for(const c of gl.animations)g.userData.clips[c.name]=mixer.clipAction(c);}
+    onLoad&&onLoad(gl.scene,g);},undefined,()=>{if(!missing.includes(path))missing.push(path);});return g;}
+function soitaKlippi(g,nimi){const c=g?.userData?.clips;if(!c||!c[nimi]||g.userData.klippi===nimi)return;const kerran=nimi==='kuolema'||nimi==='syo'||nimi==='karjaisu';
+  for(const a of Object.values(c))a.stop();const act=c[nimi];act.reset();act.setLoop(kerran?THREE.LoopOnce:THREE.LoopRepeat,kerran?1:Infinity);act.clampWhenFinished=kerran;act.play();g.userData.klippi=nimi;}
 const lam=c=>new THREE.MeshLambertMaterial({color:c});
 const boxM=(w,h,d,c,y=h/2,z=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),lam(c));m.position.set(0,y,z);return m;};
 const fbGroup=(...ms)=>{const g=new THREE.Group();ms.forEach(m=>g.add(m));return g;};
@@ -20,7 +26,10 @@ const FB={kettu:()=>fbGroup(boxM(0.18,0.2,0.55,0xc0581c,0.3),boxM(0.12,0.12,0.15
   peura:()=>fbGroup(boxM(0.35,0.45,1.1,0x8a6a4a,0.95),boxM(0.15,0.4,0.15,0x8a6a4a,1.25,0.5)),
   orava:()=>fbGroup(boxM(0.08,0.1,0.2,0xa0522d,0.06),boxM(0.06,0.14,0.06,0xa0522d,0.13,-0.1)),
   teeri:()=>fbGroup(boxM(0.18,0.18,0.45,0x1a1a22,0.2)),korppi:()=>fbGroup(boxM(0.15,0.15,0.5,0x111111,0.18)),
-  metso:()=>fbGroup(boxM(0.28,0.32,0.7,0x2c2e33,0.32)),hirvi:()=>fbGroup(boxM(0.7,1.2,2.4,0x3e3028,1.2))};
+  metso:()=>fbGroup(boxM(0.28,0.32,0.7,0x2c2e33,0.32)),hirvi:()=>fbGroup(boxM(0.7,1.2,2.4,0x3e3028,1.2)),
+  lumihirvio:()=>fbGroup(boxM(0.9,2.4,0.7,0xf4f7fb,1.3)),
+  ufo:()=>{const g=fbGroup(boxM(6,0.5,6,0xa9b1bd,0));const k=new THREE.Mesh(new THREE.SphereGeometry(1.2,10,8),new THREE.MeshBasicMaterial({color:0xcfefff,transparent:true,opacity:0.35}));k.position.y=1.2;g.add(k);return g;},
+  alien:()=>fbGroup(boxM(0.3,1.1,0.25,0x7ccb5a,0.55))};
 function kaurisMalli(sarvet){const g=fbGroup(boxM(0.2,0.26,0.62,0x6d645c,0.56),boxM(0.1,0.14,0.16,0x5c554e,0.74,0.34),boxM(0.14,0.16,0.08,0xf2f0ea,0.58,-0.28));
   if(sarvet)for(const x of[-0.04,0.04]){const s=boxM(0.015,0.09,0.015,0xc4b08a,0.86,0.36);s.position.x=x;g.add(s);}return g;}
 // ---------- animaatio ----------
@@ -49,7 +58,7 @@ function liitaSarvet(g,laji,seed){const n=g.userData.n||{},sv=n.sarvi_v,so=n.sar
     return juuri;};
   sv.add(kasaa(1));so.add(kasaa(-1));}
 function kunSarvet(fn){if(sarviJono)sarviJono.push(fn);else fn();}
-export function setupWildlife(scene,{height,isForest,trees,rand=Math.random,play3d=()=>{},aiInterval=()=>0,tiePts=null,jahtiSeed=1}){
+export function setupWildlife(scene,{height,isForest,trees,rand=Math.random,play3d=()=>{},aiInterval=()=>0,tiePts=null,jahtiSeed=1,aukea=null,janikset=null}){
   const W={critters:[],birds:[],targets:[]};
   const spot=(ok,cx=0,cz=0,R=500)=>{for(let i=0;i<400;i++){const x=cx+(rand()*2-1)*R,z=cz+(rand()*2-1)*R;if(inBounds(x,z,20)&&ok(x,z))return{x,z};}return{x:cx,z:cz};};
   const add=(kind,n)=>{for(let i=0;i<n;i++){const p=spot((x,z)=>isForest(x,z)&&Math.hypot(x,z)>60),c=new Critter(kind,{...p,seed:(rand()*1e6)|0});const pukki=kind==='kauris'&&rand()<0.5;c.pukki=kind==='kauris'?pukki:kind==='peura';c.sarviSeed=sarviSiementa(jahtiSeed,(kind==='hirvi'?1:kind==='peura'?2:3)*1000+i);c.obj=loadModel('mallit/elaimet/'+(kind==='kauris'&&!pukki?'kauris_naaras':kind)+'.glb',kind==='kauris'?kaurisMalli(pukki):FB[kind](),()=>{if(kind==='kauris'&&pukki)kunSarvet(()=>liitaSarvet(c.obj,'kauris',c.sarviSeed));});scene.add(c.obj);c.tn=0;W.critters.push(c);
@@ -76,6 +85,11 @@ export function setupWildlife(scene,{height,isForest,trees,rand=Math.random,play
   const nHirvi=1+(rand()*2|0);W.tiePts=tiePts;
   const hirviPaikka=()=>{const pts=tiePts||[];for(let k=0;k<40&&pts.length;k++){const [ax,az]=pts[(rand()*pts.length)|0];const x=ax+(rand()-.5)*70,z=az+(rand()-.5)*70;if(inBounds(x,z,30)&&isForest(x,z))return{x,z};}return spot((x,z)=>isForest(x,z)&&Math.hypot(x,z)>80);};
   for(let i=0;i<nHirvi;i++){const p=hirviPaikka(),c=new Hirvi({...p,seed:(rand()*1e6)|0});c.pukki=true;c.sarviSeed=sarviSiementa(jahtiSeed,4000+i);c.obj=loadModel('mallit/elaimet/hirvi.glb',FB.hirvi(),()=>kunSarvet(()=>liitaSarvet(c.obj,'hirvi',c.sarviSeed)));scene.add(c.obj);c.tn=0;W.critters.push(c);}
+  const yp=lumihirvioPaikka(jahtiSeed,{isForest,inBounds,cabin:{x:0,z:0}});
+  const yeti=new Lumihirvio({...yp,seed:(jahtiSeed^0x71E11)>>>0});yeti.obj=loadModel('mallit/elaimet/lumihirvio.glb',FB.lumihirvio());scene.add(yeti.obj);W.yeti=yeti;
+  const ua=ufoAlku(jahtiSeed);const ufo=new Ufo({...ua,seed:jahtiSeed});ufo.obj=loadModel('mallit/elaimet/ufo.glb',FB.ufo());ufo.alien=loadModel('mallit/elaimet/alien.glb',FB.alien());ufo.alien.visible=false;scene.add(ufo.obj);scene.add(ufo.alien);
+  const sadeMat=new THREE.MeshBasicMaterial({color:0xb7f3ff,transparent:true,opacity:0.28,depthWrite:false,side:THREE.DoubleSide});
+  ufo.sadeKartio=new THREE.Mesh(new THREE.CylinderGeometry(0.4,3.2,1,16,1,true),sadeMat);ufo.sadeKartio.visible=false;ufo.sadeKartio.frustumCulled=false;scene.add(ufo.sadeKartio);W.ufo=ufo;
   for(const b of W.birds)if(b.kind!=='metso')W.targets.push({kind:b.kind,b,get alive(){return b.alive;},pos:()=>({x:b.obj.position.x,y:b.obj.position.y+0.15,z:b.obj.position.z}),r:0.2,shoot:()=>{b.alive=false;b.vy=0;}});
   W.update=(dt,{t,player,dog,dogs,addTrack,vieras})=>{const threats=[player,dog];
     for(const c of W.critters){c._acc=(c._acc||0)+dt;if(!c.wounded&&c._acc<aiInterval(Math.hypot(c.x-player.x,c.z-player.z)))continue;const cdt=Math.min(c._acc,0.25);c._acc=0;const was=c.state;c.update(cdt,{threats,player,ok:(x,z)=>inBounds(x,z),vieras:!!vieras,tiePts:W.tiePts});
@@ -107,6 +121,20 @@ export function setupWildlife(scene,{height,isForest,trees,rand=Math.random,play
           const cruise=height(b.x,b.z)+18,wantY=d>40?cruise:ty;b.y+=(wantY-b.y)*Math.min(1,dt*(F.t<1.5?3:1));if(d>0.5){const sp=Math.min(14,2+F.t*8);b.x+=dx/d*sp*dt;b.z+=dz/d*sp*dt;b.heading=Math.atan2(dx,dz);}
           b.fly=d>0.8;}else b.fly=false;b.x=clampB(b.x);b.z=clampB(b.z);o.position.set(b.x,b.kieppi?b.y-0.18:b.y,b.z);o.rotation.set(0,b.heading,0);animBird(o.userData.n,{t,fly:b.fly,kind:'teeri',seed:b.seed});}
       }
+    const y=W.yeti;if(y){const oli=y._ed;y.update(dt,{pelaajat:W.pelaajat||[],ok:(x,z)=>inBounds(x,z),vieras:!!vieras});
+      if(y._ed!==y.tila){const gy=height(y.x,y.z);if(y.tila==='karjaisu')play3d('sfx_lumihirvio_karjaisu',{x:y.x,y:gy+1.6,z:y.z,gain:1.3,ref:18,max:700});if(y.tila==='syo')play3d('sfx_lumihirvio_syo',{x:y.x,y:gy+1.2,z:y.z,gain:1.2,ref:10,max:280});if(y.tila==='kuollut'&&oli!=='kuollut')play3d('sfx_lumihirvio_kuolema',{x:y.x,y:gy+1.2,z:y.z,gain:1.1,ref:14,max:400});y._ed=y.tila;}
+      if(y.tila==='rauhallinen'&&y.elossa){y.murinaT-=dt;if(y.murinaT<=0){y.murinaT=14+rand()*18;play3d('amb_lumihirvio_murina_'+(1+(rand()*2|0)),{x:y.x,y:height(y.x,y.z)+1.5,z:y.z,gain:0.8,ref:16,max:420});}}
+      if(y.clip==='juoksu'&&y.speed>1){if(!y._askel)y._askel=play3d('sfx_lumihirvio_askeleet_loop',{x:y.x,y:height(y.x,y.z)+0.4,z:y.z,gain:0.7,loop:true,ref:8,max:90});else y._askel.setPos?.(y.x,height(y.x,y.z)+0.4,y.z);}else if(y._askel){try{y._askel.s.stop();}catch{}y._askel=null;}
+      if(y.elossa&&y.tila!=='kuollut'){for(const k of W.koirat||[]){if(k&&Math.hypot(k.x-y.x,k.z-y.z)<20&&(y._haukku=(y._haukku||0)-dt)<=0){y._haukku=1.6+rand()*1.4;play3d('sfx_koira_haukku_'+(1+(rand()*4|0)),{x:k.x,y:height(k.x,k.z)+0.4,z:k.z,gain:0.7,ref:8,max:180});}}}
+      y.obj.position.set(y.x,height(y.x,y.z),y.z);y.obj.rotation.set(0,Math.PI/2-y.heading,0);soitaKlippi(y.obj,y.clip||'idle');if(y.obj.userData.mixer)y.obj.userData.mixer.update(dt);}
+    const u=W.ufo;if(u){const oli=u.vaihe;u.update(dt,{aukea,korkeus:height,janikset:janikset||[],ok:(x,z)=>inBounds(x,z,8),vieras:!!vieras});
+      if(!u._hum)u._hum=play3d('sfx_ufo_humina_loop',{x:u.x,y:u.y,z:u.z,gain:0.55,loop:true,ref:25,max:500});else u._hum.setPos?.(u.x,u.y,u.z);
+      if(u.vaihe==='sade'&&oli!=='sade')play3d('sfx_ufo_sade',{x:u.x,y:height(u.x,u.z)+2,z:u.z,gain:1,ref:16,max:400});
+      if(u.ulkona){u.puheT=(u.puheT||3)-dt;if(u.puheT<=0){u.puheT=5+rand()*6;play3d('amb_alien_puhe_'+(1+(rand()*2|0)),{x:u.alienX,y:height(u.alienX,u.alienZ)+1,z:u.alienZ,gain:0.7,ref:8,max:80});}}
+      u.obj.position.set(u.x,u.y,u.z);u.obj.rotation.y+=dt*0.15;
+      const n=u.obj.userData.n||{};for(let i=1;i<=10;i++){const o=n['valo_'+i];if(!o)continue;const on=Math.sin(t*3.2+i*0.9)>0.15;o.traverse(m=>{if(!m.isMesh)return;if(!m.userData._emi){m.material=m.material.clone();m.material.emissive=new THREE.Color(0xffd45a);m.userData._emi=1;}m.material.emissiveIntensity=on?3:0.05;});}
+      u.alien.visible=!!u.ulkona;if(u.ulkona){u.alien.position.set(u.alienX,height(u.alienX,u.alienZ),u.alienZ);soitaKlippi(u.alien,u.vaihe==='keiju'&&u.ajastin<5?'kavely':'kavely');if(u.alien.userData.mixer)u.alien.userData.mixer.update(dt);}
+      const kartio=u.sadeKartio;if(u.vaihe==='sade'){const maa=height(u.x,u.z),pit=Math.max(2,u.y-maa);kartio.visible=true;kartio.scale.set(1,pit,1);kartio.position.set(u.x,maa+pit/2,u.z);}else kartio.visible=false;}
   };
   return W;}
 // ---------- heinikko: 3 tupasmallia InstancedMeshinä, kortit ladataan erikseen ----------

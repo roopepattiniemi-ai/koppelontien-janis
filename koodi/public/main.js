@@ -9,6 +9,7 @@ import { lataaAsetukset, talletaAsetukset, RES_SKAALA, NAKYVYYS, lataaLaatu, LAA
 import { kelpoVuorokausi, revontuletPaalla } from '/logic/vuorokausi.js';
 import { kuulokeTila, kuulokeSuodin, kuulokeVoimakkuus, KUULOKE_KERROIN } from '/logic/kuulokkeet.js';
 import { hirviEsta } from '/logic/hirvi.js';
+import { lumihirvioOsuma, OTSIKKO_KAATO, OTSIKKO_SYONTI } from '/logic/lumihirvio.js';
 import { gpsMerkit, gpsPino, gpsTapahtuma } from '/logic/gps.js';
 import { nouseKyytiin, hyppaaUlos } from '/logic/kyyti.js';
 import { kylaAani, tunnelma } from '/logic/kylaAani.js';
@@ -353,7 +354,7 @@ let AC=null,A3=null;const buf={};
 const play3d=(n,o)=>A3&&buf[n]?A3.play(buf[n],o):null;
 const engineStart=()=>({idle:play3d('sfx_vitara_tyhjakaynti_loop',{x:car.x,y:car.y+0.8,z:car.z,gain:.3,loop:true,ref:4,max:400,roll:1.2}),drive:play3d('sfx_vitara_ajo_loop',{x:car.x,y:car.y+0.8,z:car.z,gain:0.001,loop:true,ref:4,max:400,roll:1.2})});
 const SND=['sfx_koira_haukku_1','sfx_koira_haukku_2','sfx_koira_haukku_3','sfx_koira_haukku_4','sfx_koira_haukku_5','sfx_koira_haukku_6','sfx_koira_ajo_tiivis','sfx_koira_ajo_harva','sfx_koira_ylosotto','sfx_koira_seisonta','sfx_koira_nuuhkii','sfx_koira_nuuhkii_hidas','sfx_koira_vinkuu','sfx_koira_juoksu_lumi','sfx_haulikko_laukaus','sfx_haulikko_lataus','sfx_askel_lumi_1','sfx_askel_lumi_2','sfx_askel_lumi_3','sfx_askel_lumi_4','sfx_kavely_lumi_loop','sfx_janis_pakoloikka','amb_talvimetsa_tuuli_loop','amb_ilta_kuutamo_loop','musiikki_valikko_talvi','sfx_gps_avaus','sfx_gps_sulku','sfx_gps_piippaus','sfx_gps_haukkuindikaattori','sfx_gps_hukka','sfx_hihna_naksahdus','aani_taalla_1','aani_taalla_2','sfx_vitara_ovi_auki','sfx_vitara_ovi_kiinni','sfx_vitara_kaynnistys','sfx_vitara_sammutus','sfx_vitara_tyhjakaynti_loop','sfx_vitara_ajo_loop','sfx_koira_hyppy','amb_korppi_1','amb_korppi_2','amb_tikka_1',...['tanne','etsi','seuraa','irti'].flatMap(k=>['aani_'+k+'_1','aani_'+k+'_2'])];
-async function loadSnd(n){for(const e of['ogg','mp3']){try{const r=await fetch(`/aanet/${n}.${e}`);if(!r.ok)continue;buf[n]=await AC.decodeAudioData(await r.arrayBuffer());return;}catch{}}}
+async function loadSnd(n,ext){for(const e of(ext||['ogg','mp3'])){try{const r=await fetch(`/aanet/${n}.${e}`);if(!r.ok)continue;buf[n]=await AC.decodeAudioData(await r.arrayBuffer());return;}catch{}}}
 function play(n,{gain=1,pan=0,loop=false}={}){const y=aset.yleinen??1;if(!AC||gain*y<=0.001)return null;const g=AC.createGain();g.gain.value=gain*y;const p=AC.createStereoPanner();p.pan.value=pan;g.connect(p).connect(AC.destination);
   let s;if(!buf[n]&&/pilli|aani_|hihna|gps|vitara|hyppy/.test(n))return null;if(buf[n]){s=AC.createBufferSource();s.buffer=buf[n];s.loop=loop;}else{if(loop)return null;s=AC.createOscillator();s.frequency.value=n.includes('haukku')||n.includes('ajo')?420:n.includes('laukaus')?90:200;s.type='sine';g.gain.value=gain*y*0.3;g.gain.setTargetAtTime(0,AC.currentTime+0.08,0.04);s.stop(AC.currentTime+0.3);}
   s.connect(g);s.start();return {s,g};}
@@ -385,7 +386,7 @@ const PUUSOLU=8,PUUG=new Map();
 for(const t of TREES){if(/^(kanto|taimi|kaatunut)/.test(t.model||''))continue;const k=Math.floor(t.x/PUUSOLU)+','+Math.floor(t.z/PUUSOLU);(PUUG.get(k)??PUUG.set(k,[]).get(k)).push(t);}
 function puuEdessa(x,z){const gx=Math.floor(x/PUUSOLU),gz=Math.floor(z/PUUSOLU);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const t of PUUG.get((gx+a)+','+(gz+b))||[])if((t.x-x)**2+(t.z-z)**2<5.3)return true;return false;}
 const tiePts=(ROADS.find(r=>r.n==='Koppelontie')?.pts||[]).filter(([x,z])=>Math.abs(x)<560&&Math.abs(z)<560);
-const WL=V9.setupWildlife(scene,{rand:mulberry32(WSEED+1),height,isForest,trees:TREES,play3d:(n,o)=>play3d(n,o),aiInterval,tiePts,jahtiSeed:WSEED});
+const WL=V9.setupWildlife(scene,{rand:mulberry32(WSEED+1),height,isForest,trees:TREES,play3d:(n,o)=>play3d(n,o),aiInterval,tiePts,jahtiSeed:WSEED,janikset:hares,aukea:(x,z)=>inBounds(x,z,40)&&!isForest(x,z)&&distToWater(x,z)>12&&distToRoad(x,z)>6&&Math.hypot(x,z)>50});
 {const puuEste=car.blocked;car.blocked=(x,z)=>puuEste(x,z)||hirviEsta(x,z,WL.critters);}
 window.__jahti={
   get vk(){return vk;},
@@ -396,8 +397,12 @@ window.__jahti={
   elaimet(){
     const metso=WL.birds.filter(b=>b.kind==='metso').map(b=>({x:b.x,y:b.y,z:b.z,state:b.state}));
     const hirvi=WL.critters.filter(c=>c.kind==='hirvi').map(c=>({x:c.x,z:c.z,speed:c.speed}));
-    return {metso,hirvi};
+    const yeti=WL.yeti?{x:WL.yeti.x,z:WL.yeti.z,tila:WL.yeti.tila,elossa:WL.yeti.elossa}:null;
+    const ufo=WL.ufo?{x:WL.ufo.x,y:WL.ufo.y,z:WL.ufo.z,vaihe:WL.ufo.vaihe}:null;
+    return {metso,hirvi,yeti,ufo};
   },
+  asetaYeti(x,z,tila){const y=WL.yeti;if(!y)return;y.x=x;y.z=z;if(tila){y.tila=tila;y.elossa=tila!=='kuollut';y.clip=tila==='ajo'?'juoksu':tila==='karjaisu'?'karjaisu':tila==='syo'?'syo':tila==='kuollut'?'kuolema':'idle';y.speed=tila==='ajo'?7:0;}},
+  asetaUfo(x,z,y,vaihe){const u=WL.ufo;if(!u)return;u.x=x;u.z=z;if(y!=null)u.y=y;if(vaihe){u.vaihe=vaihe;u.ulkona=vaihe==='keiju'||vaihe==='sade';u.alienX=x+4;u.alienZ=z+2;if(vaihe==='sade'){u.sade=0;u.nosto=0.4;}}},
   asetaHirvi(i,x,z){const h=WL.critters.filter(c=>c.kind==='hirvi')[i];if(!h)return;h.x=x;h.z=z;h.kohde=null;h.speed=0.4;},
   ulos(){pl.inCar=false;},
   korkeus(x,z){return height(x,z);}
@@ -405,7 +410,7 @@ window.__jahti={
 window.__WL=WL;
 const kylalaiset=sijoitaKylalaiset(BUILDINGS,WSEED,YARD,(x,z)=>inBounds(x,z,2)&&!inBuilding(x,z)&&distToRoad(x,z)>1.2&&Math.hypot(x-YARD.x,z-YARD.z)>YARD.r+6).map(k=>{const obj=makeKylalainen(k.laji);obj.userData.asetaKoti(k.x,k.z,k.yaw);obj.position.y=height(k.x,k.z);scene.add(obj);const reitti=teePihaReitti(k,BUILDINGS[k.talo],{tie:distToRoad,metsa:isForest});return {...k,obj,i:-1,kaatunut:false,reitti,vaihe:k.id*11.3};});
 V9.setupGrass(scene,{height,ok:(x,z)=>distToRoad(x,z)>4&&Math.hypot(x-YARD.x,z-YARD.z)>YARD.r+3&&!inField(x,z)});
-const ALLSND=['sfx_kivaari_laukaus','sfx_kivaari_lataus','sfx_teeri_pyrahdus_1','sfx_teeri_pyrahdus_2','amb_teeri_kuherrus_1','sfx_peura_pakenee_1','sfx_kauris_haukku_1','sfx_kettu_haukahdus_1','sfx_kettu_haukahdus_2','amb_tiainen_1','amb_tiainen_2','amb_korppi_lento_1','sfx_metso_pyrahdys','amb_metso_1','sfx_hirvi_askeleet_lumi_loop','amb_hirvi_ynahdys_1'];
+const ALLSND=['sfx_kivaari_laukaus','sfx_kivaari_lataus','sfx_teeri_pyrahdus_1','sfx_teeri_pyrahdus_2','amb_teeri_kuherrus_1','sfx_peura_pakenee_1','sfx_kauris_haukku_1','sfx_kettu_haukahdus_1','sfx_kettu_haukahdus_2','amb_tiainen_1','amb_tiainen_2','amb_korppi_lento_1','sfx_metso_pyrahdys','amb_metso_1','sfx_hirvi_askeleet_lumi_loop','amb_hirvi_ynahdys_1','amb_lumihirvio_murina_1','amb_lumihirvio_murina_2','sfx_lumihirvio_karjaisu','sfx_lumihirvio_askeleet_loop','sfx_lumihirvio_syo','sfx_lumihirvio_kuolema','musiikki_lumihirvio_jahti_loop','sfx_ufo_humina_loop','sfx_ufo_sade','amb_alien_puhe_1','amb_alien_puhe_2'];
 // ---------- autoradio: isäntä arpoo, vieras kelautuu samaan kohtaan ----------
 const CH=[{n:'Parkano Rock',k:'parkano'},{n:'Jalasjärven Country',k:'country'},{n:'Koppelontien Tekno',k:'tekno'}];
 const RS=uusiRadio(WSEED^0x51ed);
@@ -503,6 +508,16 @@ addEventListener('wheel',e=>{if(!document.pointerLockElement||pl.inCar)return;if
 let shotSeq=0;
 const lauk={h:{laukaukset:0,osumat:0},v:{laukaukset:0,osumat:0}};
 function kylaOsuma(o,dir,w,seed){let best=null,bd=1e9;for(const k of kylalaiset){if(k.kaatunut)continue;const kohde={x:k.x,y:height(k.x,k.z)+1.05,z:k.z};if(!osuuPelaajaan(o,dir,w,seed,kohde,0.55))continue;const d=Math.hypot(kohde.x-o.x,kohde.y-o.y,kohde.z-o.z);if(d<bd){bd=d;best=k;}}return best?{k:best,d:bd}:null;}
+function yetiLaukaus(o,dir,pat,rifle){const y=WL.yeti;if(!y||!y.elossa||!y.obj)return null;const paaN=y.obj.userData?.n?.paa;
+  if(paaN){y.obj.updateMatrixWorld(true);const ray=new THREE.Raycaster();const n=rifle?1:pat.length;let paa=0,ruumis=0,dist=1e9;
+    for(let i=0;i<n;i++){let dx=dir.x,dy=dir.y,dz=dir.z;if(!rifle){const q=pelletAt(o,dir,pat[i],30);const L=Math.hypot(q.x-o.x,q.y-o.y,q.z-o.z)||1;dx=(q.x-o.x)/L;dy=(q.y-o.y)/L;dz=(q.z-o.z)/L;}
+      ray.set(new THREE.Vector3(o.x,o.y,o.z),new THREE.Vector3(dx,dy,dz).normalize());const hits=ray.intersectObject(y.obj,true);if(!hits.length||hits[0].distance>(rifle?400:SHOT_RANGE))continue;dist=Math.min(dist,hits[0].distance);
+      let node=hits[0].object,head=false;while(node){if(node.name==='paa'||node.name==='leuka'){head=true;break;}node=node.parent;}if(head)paa++;else ruumis++;}
+    return (paa||ruumis)?{paa,ruumis,dist}:null;}
+  const gy=height(y.x,y.z),head={x:y.x,y:gy+2.15,z:y.z},body={x:y.x,y:gy+1.05,z:y.z};
+  if(rifle){const d=new THREE.Vector3(dir.x,dir.y,dir.z).normalize();const kokeile=(p,r)=>{const v=new THREE.Vector3(p.x-o.x,p.y-o.y,p.z-o.z),along=v.dot(d);if(along<0||along>400)return 1e9;return v.addScaledVector(d,-along).length()<r?along:1e9;};
+    const hp=kokeile(head,0.38),bp=kokeile(body,0.7);if(hp<1e8)return{paa:1,ruumis:0,dist:hp};if(bp<1e8)return{paa:0,ruumis:1,dist:bp};return null;}
+  const ph=swarmHits(o,dir,head,0.38,pat),pb=swarmHits(o,dir,body,0.7,pat);if(!ph.length&&!pb.length)return null;return{paa:ph.length,ruumis:pb.length,dist:Math.hypot(body.x-o.x,body.y-o.y,body.z-o.z)};}
 function fire(arg){const local=!arg;if(local){const d=new THREE.Vector3();cam.getWorldDirection(d);arg={o:{x:cam.position.x,y:cam.position.y,z:cam.position.z},d:{x:d.x,y:d.y,z:d.z},w:WP.weapon,seed:(WSEED^(++shotSeq*2654435761))>>>0,by:ME};window.__lastFire=arg;}
   const {o,d:dir,w,seed,by}=arg,rifle=w==='kivaari';const who=by==='v'?'v':'h';lauk[who].laukaukset++;
   let ystava=null;
@@ -513,6 +528,11 @@ function fire(arg){const local=!arg;if(local){const d=new THREE.Vector3();cam.ge
     let hits;if(rifle){const v=new THREE.Vector3(p.x-o.x,p.y-o.y,p.z-o.z),along=v.dot(new THREE.Vector3(dir.x,dir.y,dir.z));hits=along>0&&v.addScaledVector(dir,-along).length()<t.r?[0]:[];}
     else hits=swarmHits(o,dir,p,t.r,pat);
     if(hits.length&&dd<bd){bd=dd;best={t,hits,dist:dd,p};}}
+  const yo=!lehtiOn&&!loppuOn?yetiLaukaus(o,dir,pat,rifle):null;
+  if(yo&&(!best||yo.dist<best.dist)){lauk[who].osumat++;const ase=rifle?'kivaari':'haulikko';const r=isGuest()?lumihirvioOsuma(WL.yeti,{ase,paa:yo.paa,ruumis:yo.ruumis}):WL.yeti.osuma(ase,yo.paa,yo.ruumis,by);
+    if(r.kuoli){WL.yeti.alive=false;if(by===ME){addBag('lumihirvio');muistaElain('lumihirvio',WL.yeti);avaaKaatoLehti();}if(local)say('Lumihirviö kaatui');}
+    else if(r.vihainen&&local)say('Lumihirviö suuttui');
+    return r;}
   const npc=!lehtiOn&&!loppuOn?kylaOsuma(o,dir,w,seed):null;
   if(npc&&(!ystava||npc.d<ystava.d)&&(!best||npc.d<best.dist)){lauk[who].osumat++;if(by===ME)saavuta({tyyppi:'kyla'});if(ME==='h'){const ots=KYLA_OTSIKOT[npc.k.laji];kaynnistaLehti('k',{nimi:NIMET[npc.k.laji],otsikko:ots[0],ingressi:ots[1],kyla:npc.k.id});}return{kyla:npc.k.laji};}
   if(ystava){lauk[who].osumat++;if(by===ME)saavuta({tyyppi:'etusivu'});if(ME==='h')kaynnistaLehti(ystava.kaatui);}
@@ -543,7 +563,7 @@ function fire(arg){const local=!arg;if(local){const d=new THREE.Vector3();cam.ge
 const INSPECT_KINDS=['janis','peura','kauris','teeri','kettu'];pl.bagBy={};function addBag(k){pl.bag++;pl.bagBy[k]=(pl.bagBy[k]||0)+1;}
 // ---- E-kohde: lähin voittaa (auto / kaatunut jänis / peura) ----
 const E_R={auto:3,janis:2.2,peura:3,kauris:3,teeri:2.2,kettu:2.2};
-function deadTargets(){const out=[];for(const h of hares)if(!h.alive&&!h.carried&&!h.held&&!h.counted)out.push({kind:h.laji==='kettu'?'kettu':'janis',o:h,x:h.x,z:h.z});
+function deadTargets(){const out=[];for(const h of hares)if(!h.alive&&!h.sade&&!h.carried&&!h.held&&!h.counted)out.push({kind:h.laji==='kettu'?'kettu':'janis',o:h,x:h.x,z:h.z});
   for(const b of WL.birds)if(b.kind==='teeri'&&!b.alive&&!b.carried&&!b.held&&!b.counted)out.push({kind:'teeri',o:b,x:b.x,z:b.z});
   for(const c of WL.critters)if((c.kind==='peura'||c.kind==='kauris')&&!c.alive&&!c.held&&!c.counted)out.push({kind:c.kind,o:c,x:c.x,z:c.z});return out;}
 function nearestE(){let b=null,bd=1e9;const cand=[{kind:'auto',x:car.x,z:car.z},...deadTargets()];for(const c of cand){const d=Math.hypot(c.x-pl.x,c.z-pl.z);if(d<E_R[c.kind]&&d<bd){bd=d;b=c;}}return b;}
@@ -627,7 +647,7 @@ taytaTaukoOhjeet();
 $('menu-osiot')?.addEventListener('click',e=>e.stopPropagation());
 paivitaAsetNapit();
 function jatkaJahtia(){if(loppuOn||lehtiOn||lukuOn||editorOn)return;suljeVarmistus();startGame();}
-async function startGame(){$('menu').style.display='none';suljeVarmistus();cvs.requestPointerLock();if(!AC){AC=new AudioContext();if(!AL.aanetPaalla())AC.suspend();A3=V8.makeAudio3D(AC);await Promise.all(SND.map(loadSnd));await Promise.all(ALLSND.map(loadSnd));window.__aanetPuuttuu=ALLSND.filter(n=>!buf[n]);
+async function startGame(){$('menu').style.display='none';suljeVarmistus();cvs.requestPointerLock();if(!AC){AC=new AudioContext();if(!AL.aanetPaalla())AC.suspend();A3=V8.makeAudio3D(AC);await Promise.all(SND.map(n=>loadSnd(n)));await Promise.all(ALLSND.map(n=>loadSnd(n,n==='sfx_ufo_humina_loop'?['mp3']:undefined)));window.__aanetPuuttuu=ALLSND.filter(n=>!buf[n]);
   if(!vkLukko)asetaVuorokausi(lataaAsetukset(localStorage).vuorokausi);
   if(!amb)amb=play('amb_talvimetsa_tuuli_loop',{gain:.21,loop:true});if(!yoAmb)yoAmb=play('amb_ilta_kuutamo_loop',{gain:0,loop:true});if(!walk)walk=play('sfx_kavely_lumi_loop',{gain:0,loop:true});}
   else if(AL.aanetPaalla()){try{await AC.resume();}catch{}}
@@ -648,7 +668,7 @@ let RP=null;const avatar=V8.makeHunter(1);if(avatar){avatar.visible=false;scene.
 const isGuest=()=>NET&&NET.peer&&ME==='v';
 function netMsg(m){
   if(m.t==='s'){play3d(m.w==='kivaari'?'sfx_kivaari_laukaus':'sfx_haulikko_laukaus',{x:m.o.x,y:m.o.y,z:m.o.z,gain:1.2,ref:15,max:2000});fire(m);}
-  else if(m.t==='w'&&ME==='v'){applyWorld(m,{dog,hares,critters:WL.critters,birds:WL.birds,car});if(m.vk)asetaVuorokausi(m.vk,{pakko:true});if(m.lumi)lumiKayta(lumiTila,m.lumi);if(Array.isArray(m.kuvat)){riistaKuvat.length=0;riistaKuvat.push(...m.kuvat);}if(m.car){fsd.on=true;luoFsdValot();}else if(fsd.on)fsd.on=false;}
+  else if(m.t==='w'&&ME==='v'){applyWorld(m,{dog,hares,critters:WL.critters,birds:WL.birds,car,yeti:WL.yeti,ufo:WL.ufo});if(m.vk)asetaVuorokausi(m.vk,{pakko:true});if(m.lumi)lumiKayta(lumiTila,m.lumi);if(Array.isArray(m.kuvat)){riistaKuvat.length=0;riistaKuvat.push(...m.kuvat);}if(m.car){fsd.on=true;luoFsdValot();}else if(fsd.on)fsd.on=false;}
   else if(m.t==='r')vastaanotaRadio(m);
   else if(m.t==='piha'&&m.piha&&isGuest())sovellaPiha(m.piha);
   else if(m.t==='liittyi'&&ME==='h'){lahetaRadio();NET.send({t:'piha',piha:pihaNykyinen()});}
@@ -657,14 +677,14 @@ function netMsg(m){
   else if(m.t==='drop'&&ME==='h'){const h=hares[m.i];if(h){h.held=false;h.counted=true;}}
   else if(m.t==='lopeta'&&ME==='h')kaynnistaLopetus();
   else if(m.t==='loppu'&&m.yhteenveto)aloitaKohtaus(m.yhteenveto);
-  else if(m.t==='lehti'&&m.seed!=null)aloitaLehti(m.seed,m.pisteet|0,m.kaatui,m.nimi,m.kyla!=null||m.otsikko?{otsikko:m.otsikko,ingressi:m.ingressi,kyla:m.kyla}:null);
+  else if(m.t==='lehti'&&m.seed!=null){if(m.vain&&m.vain!==ME)return;aloitaLehti(m.seed,m.pisteet|0,m.kaatui,m.nimi,m.kyla!=null||m.otsikko?{otsikko:m.otsikko,ingressi:m.ingressi,kyla:m.kyla}:null);}
   else if(m.t==='uusi'){if(m.pyynto){if(ME==='h')kaynnistaUusiJahti();}else location.reload();}
   else if(m.t==='fsd'){if(m.x!=null&&m.cx==null&&ME==='h')kaynnistaFsd(m.x,m.z);else if(ME!=='h'){if(m.cx!=null){car.x=m.cx;car.z=m.cz;if(m.h!=null)car.heading=m.h;car.speed=0;car.pose();}fsd.on=!!m.on;if(fsd.on)luoFsdValot();if(m.teksti)say(m.teksti);}}
   else if(m.t==='hyppy'&&m.rivi){vierasLuovutus=0.7;naytaPelaajaPuhe(m.rivi,m.role||'v',m.x??pl.x,m.z??pl.z);}}
 let netT=0,worldT=0,vierasVauhti=0;
 function netTick(dt){if(!NET||!NET.peer)return;netT-=dt;worldT-=dt;
   if(netT<=0){netT=1/15;const m={t:'p',role:ME,x:pl.x,y:cam.position.y,z:pl.z,yaw:pl.yaw,pitch:pl.pitch,inCar:pl.inCar,seat:pl.seat||null,crouch:!!pl.crouch,aim:pl.raise>=1?1:0,ase:WP.weapon==='kivaari'?'k':'h',nimi:omaNimi()};if(pl.inCar&&pl.seat==='kuski')m.car={x:car.x,z:car.z,h:car.heading,speed:car.speed,steer:car.steer||0};NET.send(m);}
-  if(ME==='h'&&worldT<=0){worldT=0.1;NET.send(packWorld({dog,hares,critters:WL.critters,birds:WL.birds,piha:pihaNykyinen(),car:fsd.on?car:undefined,lumi:lumiPaketti(lumiTila),kuvat:riistaKuvat.slice(-12),vk}));}
+  if(ME==='h'&&worldT<=0){worldT=0.1;NET.send(packWorld({dog,hares,critters:WL.critters,birds:WL.birds,piha:pihaNykyinen(),car:fsd.on?car:undefined,lumi:lumiPaketti(lumiTila),kuvat:riistaKuvat.slice(-12),vk,yeti:WL.yeti,ufo:WL.ufo}));}
   RP=NET.remote.at(performance.now()/1000);const L=NET.last;
   if(L?.car&&pl.seat!=='kuski'){car.x=L.car.x;car.z=L.car.z;car.heading=L.car.h;car.speed=L.car.speed;car.steer=L.car.steer;car.pose();}
   if(avatar&&RP){avatar.visible=true;const px=avatar.userData._px??RP.x,pz=avatar.userData._pz??RP.z;const spd=Math.min(8,Math.hypot(RP.x-px,RP.z-pz)/Math.max(dt,1/120));avatar.userData._px=RP.x;avatar.userData._pz=RP.z;vierasVauhti=L?.inCar?0:spd;
@@ -691,7 +711,8 @@ const STATE_FI={[D.NARUSSA]:'narussa',[D.TANNE]:'tänne (odottaa)',[D.SEURAA]:'s
 const clock=new THREE.Clock();
 let loppuAng=0,loppuR=9,loppuLook={x:0,z:0},loppuMus=null;const loppuSavu=[],loppuKoirat=[],loppuHahmot=[];
 function rakennaYhteenveto(){const elaimet=[];
-  for(const h of hares)elaimet.push({kind:'janis',alive:!!h.alive,owner:h.owner,haava:!!h.wounded,haavaKuollut:!!h.haavaKuollut,loytyi:!!(h.loytyi||h.verelta)});
+  for(const h of hares)if(!h.sade)elaimet.push({kind:'janis',alive:!!h.alive,owner:h.owner,haava:!!h.wounded,haavaKuollut:!!h.haavaKuollut,loytyi:!!(h.loytyi||h.verelta)});
+  if(WL.yeti&&!WL.yeti.elossa)elaimet.push({kind:'lumihirvio',alive:false,owner:WL.yeti.owner||'h'});
   for(const b of WL.birds)if(b.kind==='teeri')elaimet.push({kind:'teeri',alive:!!b.alive,owner:b.owner});
   for(const c of WL.critters)if(c.kind==='peura'||c.kind==='kauris'||(c.kind==='kettu'&&c.wounded))elaimet.push({kind:c.kind,alive:!!c.alive,owner:c.owner,haava:!!c.wounded,haavaKuollut:!!c.haavaKuollut,loytyi:!!(c.loytyi||c.verelta)});
   return yhteenveto({elaimet,laukaukset:lauk,noudot:dog.delivered||0,moninpeli:!!(NET&&NET.peer)});}
@@ -702,7 +723,7 @@ function paavalikkoon(){const u=new URL(location.href);u.searchParams.delete('hu
 function naytaKierrosnapit(){let el=$('kierrosnapit');if(!el){if(!document.getElementById('kierros-css')){const st=document.createElement('style');st.id='kierros-css';st.textContent='#kierrosnapit{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:95;display:flex;gap:12px;align-items:center;pointer-events:auto;flex-wrap:wrap;justify-content:center}#kierrosnapit button{font:900 22px/1 Impact,Arial Black,sans-serif;min-height:52px;padding:14px 18px;border:3px solid #111;cursor:pointer;letter-spacing:.03em}#uusi-jahti{background:#d0121a;color:#fff}#paavalikko{background:#ffe14a;color:#111}#kierros-viesti{flex-basis:100%;text-align:center;font:700 16px monospace;color:#fff;text-shadow:0 1px 2px #000}';document.head.appendChild(st);}el=document.createElement('div');el.id='kierrosnapit';el.innerHTML='<button type="button" id="uusi-jahti">UUSI JAHTI</button><button type="button" id="paavalikko">PÄÄVALIKKO</button><div id="kierros-viesti"></div>';document.body.appendChild(el);el.querySelector('#uusi-jahti').onclick=e=>{e.stopPropagation();pyydaUusiJahti();};el.querySelector('#paavalikko').onclick=e=>{e.stopPropagation();paavalikkoon();};}el.style.display='flex';const lehti=$('lehti');if(lehti)lehti.style.bottom='84px';}
 function kaynnistaLopetus(){if(loppuOn)return;const yh=rakennaYhteenveto();if(NET?.peer&&ME==='h')NET.send({t:'loppu',yhteenveto:yh});aloitaKohtaus(yh);}
 function iltahamara(){kaytaValoa('ilta');scene.fog.density=0.011;}
-function hiljenna(){if(amb?.g)amb.g.gain.value=0;if(yoAmb?.g)yoAmb.g.gain.value=0;if(walk?.g)walk.g.gain.value=0;RS.on=false;RS.clip=null;radio.on=false;radioOff();if(engine){for(const k in engine){try{engine[k]?.s.stop();}catch{}}engine=null;}}
+function hiljenna(){if(amb?.g)amb.g.gain.value=0;if(yoAmb?.g)yoAmb.g.gain.value=0;if(walk?.g)walk.g.gain.value=0;RS.on=false;RS.clip=null;radio.on=false;radioOff();jahtiMusiikki(false);if(engine){for(const k in engine){try{engine[k]?.s.stop();}catch{}}engine=null;}}
 function naytaYhteenveto(yh){let el=$('loppu');if(!el){el=document.createElement('div');el.id='loppu';el.style.cssText='position:fixed;left:20px;top:20px;max-width:420px;max-height:86vh;overflow:auto;background:rgba(12,14,24,.72);color:#f3ead2;padding:16px 18px;border:1px solid #c4a574;font:16px/1.45 monospace;white-space:pre-wrap;pointer-events:none;text-shadow:0 1px 2px #000;z-index:5';document.body.appendChild(el);}let extra='';try{extra='\n\n'+jahdinTeksti(lataaKaadot(localStorage),JAHTI);}catch{}el.textContent=yhteenvetoTeksti(yh)+extra;el.style.display='block';}
 async function soitaLopetus(){if(!AC||!AL.aanetPaalla())return;const b=await rbuf('musiikki_lopetus');if(!b||!loppuOn)return;const s=AC.createBufferSource();s.buffer=b;s.loop=true;const g=AC.createGain();g.gain.value=0.5;s.connect(g).connect(AC.destination);s.start();loppuMus={s,g};}
 function nollaaSavu(p){const o=new THREE.Vector3();savuMerkki.getWorldPosition(o);p.mesh.position.copy(o);p.life=0;p.age=2.6+Math.random()*1.5;p.dx=(Math.random()-.5)*.5;p.dz=(Math.random()-.5)*.35;p.mesh.material.opacity=0;}
@@ -711,7 +732,7 @@ function luoSavu(){if(loppuSavu.length||!savuMerkki)return;const c=document.crea
 function paivitaSavu(dt){for(const p of loppuSavu){p.life+=dt;if(p.life<0)continue;if(p.life>p.age)nollaaSavu(p);const k=Math.max(0,Math.min(1,p.life/p.age));p.mesh.position.y+=dt*(0.65+.55*k);p.mesh.position.x+=p.dx*dt;p.mesh.position.z+=p.dz*dt;p.mesh.scale.setScalar(.3+k*2.2);p.mesh.material.opacity=.4*Math.sin(k*Math.PI);}}
 function aloitaKohtaus(yh){if(loppuOn||lehtiOn||!yh?.pelaajat)return;saavuta({tyyppi:'sauna'});muistiKierros();loppuOn=true;piilotaPuhe();if(document.pointerLockElement)document.exitPointerLock();$('menu').style.display='none';$('hud').style.display='none';const al=$('aloitus');if(al)al.style.display='none';iltahamara();hiljenna();
   const etu=saunaEtu(),mono=!!yh.moninpeli,paikat=riviPaikat(etu,yh.rivi||[],mono?2:1,mono?2:1);loppuLook=paikat.look;loppuR=paikat.radius;loppuAng=Math.atan2(etu.dz,etu.dx);
-  const malli={janis:hareObjs[0],teeri:WL.birds.find(b=>b.kind==='teeri')?.obj,peura:WL.critters.find(c=>c.kind==='peura')?.obj,kauris:WL.critters.find(c=>c.kind==='kauris')?.obj};
+  const malli={janis:hareObjs[0],teeri:WL.birds.find(b=>b.kind==='teeri')?.obj,peura:WL.critters.find(c=>c.kind==='peura')?.obj,kauris:WL.critters.find(c=>c.kind==='kauris')?.obj,lumihirvio:WL.yeti?.obj};
   for(const p of paikat.elaimet){const src=malli[p.kind];if(!src)continue;let g;try{g=cloneSkinned(src);}catch{g=src.clone(true);}g.visible=true;g.traverse(o=>{o.frustumCulled=false;});g.position.set(p.x,height(p.x,p.z)+(p.kind==='peura'?0.2:p.kind==='kauris'?0.1:0.04),p.z);g.rotation.set(0,paikat.yaw+Math.PI/2,Math.PI/2);scene.add(g);}
   hares.forEach((h,i)=>{if(!h.alive)hareObjs[i].visible=false;});
   for(const b of WL.birds)if(b.kind==='teeri'&&!b.alive&&b.obj)b.obj.visible=false;
@@ -759,10 +780,16 @@ const LEHTI_CSS=`#lehti{position:fixed;inset:0;z-index:80;display:flex;align-ite
 .ks-sulje{text-align:center;font:700 16px/1.3 Arial,sans-serif;color:#5c4030;margin:8px 14px 0}`;
 let lehtiT=0,lehtiKaatui='v';
 function muistaElain(kind,e){if(!e||e.alive||e._muistettu||!PISTE[kind])return;e._muistettu=true;try{const ampuja=e.owner==='v'||e.owner==='h'?e.owner:(e.killedBy==='koira'?'koira':'h');const rec=kirjaaKaato(localStorage,{laji:kind,paiva:tanaan(),matka:e.matka==null?null:e.matka,osumat:e.osumaLkm||e.hitCount||(e.marks?.length||0),pisteet:PISTE[kind],ampuja,koira:(e.killedBy==='koira'||e.delivered)?KOIRA_NIMI:null,jahti:JAHTI});if(rec){e._rec=rec;e._jahtiIdx=lataaKaadot(localStorage).filter(k=>k.jahti===JAHTI).length-1;}}catch{}}
-function muistiKierros(){for(const h of hares)if(!h.alive)muistaElain(h.laji==='kettu'?'kettu':'janis',h);for(const b of WL.birds)if(b.kind==='teeri'&&!b.alive)muistaElain('teeri',b);for(const c of WL.critters)if((c.kind==='peura'||c.kind==='kauris')&&!c.alive)muistaElain(c.kind,c);
+function muistiKierros(){for(const h of hares)if(!h.alive&&!h.sade)muistaElain(h.laji==='kettu'?'kettu':'janis',h);for(const b of WL.birds)if(b.kind==='teeri'&&!b.alive)muistaElain('teeri',b);for(const c of WL.critters)if((c.kind==='peura'||c.kind==='kauris')&&!c.alive)muistaElain(c.kind,c);if(WL.yeti&&WL.yeti.alive===false)muistaElain('lumihirvio',WL.yeti);
   for(const e of[...hares,...WL.birds.filter(b=>b.kind==='teeri'),...WL.critters.filter(c=>c.kind==='peura'||c.kind==='kauris')])if(e._rec&&!e._rec.koira&&(e.delivered||e.killedBy==='koira')){e._rec.koira=KOIRA_NIMI;try{paivitaKoira(localStorage,JAHTI,e._jahtiIdx,KOIRA_NIMI);}catch{}}}
 function kaadaKylalainen(id){const k=kylalaiset.find(x=>x.id===id);if(!k||k.kaatunut)return;k.kaatunut=true;k.obj.userData.kaatunut=true;k.obj.userData.puhuu=0;k.obj.position.set(k.x,height(k.x,k.z),k.z);k.obj.rotation.y=k.yaw;k.obj.rotation.z=1.15;}
-function kaynnistaLehti(kaatui,extra){if(lehtiOn||loppuOn)return;const y=rakennaYhteenveto();let p=0;for(const id in y.pelaajat)p+=y.pelaajat[id].pisteet||0;const seed=(Math.random()*2**32)>>>0;const k=kaatui==='h'?'h':kaatui==='k'?'k':'v';const nimi=extra?.nimi?siistiNimi(extra.nimi):(k==='h'?omaNimi():siistiNimi(NET?.last?.nimi));if(NET?.peer&&ME==='h'){const msg={t:'lehti',seed,pisteet:p,kaatui:k,nimi};if(extra?.otsikko){msg.otsikko=extra.otsikko;msg.ingressi=extra.ingressi||'';}if(extra?.kyla!=null)msg.kyla=extra.kyla|0;NET.send(msg);}aloitaLehti(seed,p,k,nimi,extra||null);}
+function kaynnistaLehti(kaatui,extra){if(lehtiOn||loppuOn)return;const y=rakennaYhteenveto();let p=0;for(const id in y.pelaajat)p+=y.pelaajat[id].pisteet||0;const seed=(Math.random()*2**32)>>>0;const k=kaatui==='h'?'h':kaatui==='k'?'k':'v';const nimi=extra?.nimi?siistiNimi(extra.nimi):(k==='h'?omaNimi():siistiNimi(NET?.last?.nimi));if(NET?.peer&&ME==='h'&&!extra?.yksin){const msg={t:'lehti',seed,pisteet:p,kaatui:k,nimi};if(extra?.otsikko){msg.otsikko=extra.otsikko;msg.ingressi=extra.ingressi||'';}if(extra?.kyla!=null)msg.kyla=extra.kyla|0;if(extra?.vain)msg.vain=extra.vain;NET.send(msg);}if(extra?.vain&&extra.vain!==ME)return;aloitaLehti(seed,p,k,nimi,extra||null);}
+function avaaKaatoLehti(){if(lukuOn||lehtiOn||loppuOn)return;lukuOn=true;if(document.pointerLockElement)document.exitPointerLock();$('menu').style.display='none';naytaLehti(rakennaLehti((Math.random()*2**32)>>>0,PISTE.lumihirvio||40,omaNimi(),{otsikko:OTSIKKO_KAATO,ingressi:'Lumihirviö jäi hankeen. Saalis kirjattiin päiväkirjaan.'}));const el=$('lehti');if(el)el.style.opacity='1';}
+let syonti=null,jahtiMus=null;
+function jahtiMusiikki(on){if(!AC)return;if(on){if(!jahtiMus){const b=buf.musiikki_lumihirvio_jahti_loop;if(!b)return;const s=AC.createBufferSource();s.buffer=b;s.loop=true;const g=AC.createGain();g.gain.value=0.55*(aset.radio??1)*(aset.yleinen??1);s.connect(g).connect(AC.destination);s.start();jahtiMus={s,g};}else jahtiMus.g.gain.value=0.55*(aset.radio??1)*(aset.yleinen??1);}else if(jahtiMus){try{jahtiMus.s.stop();}catch{}jahtiMus=null;}}
+function paivitaSyonti(dt){const y=WL.yeti;if(!y)return;const jahtaa=y.tila==='ajo'&&y.kohdeId===ME;jahtiMusiikki(!!jahtaa&&!lehtiOn&&!loppuOn);
+  if(y.tila==='syo'&&y.syoty===ME&&!syonti&&!lehtiOn)syonti={t:2.3};
+  if(!syonti)return;syonti.t-=dt;if(syonti.t>0)return;syonti=null;kaynnistaLehti(ME,{yksin:ME!=='h',vain:ME,otsikko:OTSIKKO_SYONTI,ingressi:'Koppelontie oli auki. Lumihirviö ei ollut.',nimi:omaNimi()});}
 function kytkeLehdenSelaus(el){const sivut=[...el.querySelectorAll('.ks-sivu')];let i=Math.max(0,sivut.findIndex(s=>s.classList.contains('ks-nayta')));
   const nayta=d=>{if(!sivut.length)return;i=(i+d+sivut.length)%sivut.length;sivut.forEach((s,k)=>s.classList.toggle('ks-nayta',k===i));const nro=el.querySelector('.ks-sivu-nro');if(nro)nro.textContent=(i+1)+' / '+sivut.length;};
   el._selaa=nayta;el.querySelector('.ks-ed')?.addEventListener('click',e=>{e.stopPropagation();nayta(-1);});el.querySelector('.ks-seur')?.addEventListener('click',e=>{e.stopPropagation();nayta(1);});}
@@ -837,7 +864,7 @@ async function lataaPihaAlkuun(){let p=null;try{const r=await fetch('/api/piha')
 lataaPihaAlkuun();
 function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),0.1);lumiKello=clock.elapsedTime;if(!isGuest())lumiPaivita(lumiTila,dt,Math.random,lumiKello);piirraSaavutus(dt);liikutaKylalaiset();if(lehtiOn){paivitaLehti(dt);return;}if(loppuOn){paivitaLopetus(dt);return;}lumiPiirra(dt);hares.forEach((h,i)=>{if(h.marks?.length)applyMarks(hareObjs[i],h.marks,h.laji==='kettu'?'kettu':'janis');});treeLOD(dt);
   // pelaaja
-  let f=(keys.KeyW?1:0)-(keys.KeyS?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);if(lukuOn||editorOn||riistaOn||$('menu').style.display==='flex')f=s=0;
+  let f=(keys.KeyW?1:0)-(keys.KeyS?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);if(lukuOn||editorOn||riistaOn||syonti||$('menu').style.display==='flex')f=s=0;
   if(pl.inCar){if(fsd.on)fsdSeis('FSD perui – autossa istutaan');if(pl.seat==='kuski'){car.update(dt,{throttle:f,steer:s});car.steer=s;}pl.x=car.x;pl.z=car.z;f=s=0;if(window.__peliAlkanut){if(radio.on)saavuta({tyyppi:'radio',dt});if(pl.seat==='kuski'&&car.offroad)saavuta({tyyppi:'vitara',metri:Math.abs(car.speed)*dt});}}
   else if(fsd.on&&!isGuest()){if(NET?.last?.inCar)fsdSeis('FSD perui – autossa istutaan');else{const r=fsdPaivita(fsd,car,dt);if(r){if(r.tapahtuma){if(r.teksti)say(r.teksti);if(NET?.peer&&ME==='h')NET.send(fsdViesti(0,r.teksti));}else{car.update(dt,{throttle:r.throttle,steer:r.steer});car.steer=r.steer;}}}}
   if(engine){const v=Math.min(1,Math.abs(car.speed)/16),r=0.8+0.7*v,eg=pl.inCar?0.5:2;for(const k in engine)if(engine[k]){engine[k].s.playbackRate.value=r;engine[k].setPos?.(car.x,car.y+0.8,car.z);}if(engine.idle)engine.idle.g.gain.value=0.25*(1-v)*eg;if(engine.drive)engine.drive.g.gain.value=0.25*v*eg;}
@@ -868,7 +895,9 @@ function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),0
   {const kori=carObj.getObjectByName('vitara_kori');if(kori)kori.visible=!(pl.inCar&&interior.loaded);if(interior.extra)interior.extra.visible=pl.inCar;}
   if(pl.inCar){interior.g.updateMatrixWorld();const cp=new THREE.Vector3(pl.seat==='pelkaaja'?-0.40:0.40,1.32,-0.55);interior.g.localToWorld(cp);cam.position.copy(cp);pl.yaw=-car.heading;cam.rotation.set(pl.pitch,pl.yaw+(pl.lookYaw||0),0);
     if(interior.n.ratti)interior.n.ratti.rotation.z=-(car.steer||0)*1.6;if(interior.n.vaihdekeppi)interior.n.vaihdekeppi.rotation.x=car.speed>0.3?-0.25:car.speed<-0.3?0.25:0;}
-  else{pl.lookYaw=0;const dip=luovutus>0?0.32*Math.sin(Math.min(1,(0.7-luovutus)/0.7)*Math.PI):0;const tavoite=(pl.crouch?1.0:1.65)-dip;pl.eye=(pl.eye??1.65)+(tavoite-(pl.eye??1.65))*Math.min(1,dt*10);cam.position.set(pl.x,height(pl.x,pl.z)+pl.eye,pl.z);cam.rotation.set(pl.pitch+(WP.swayY||0),pl.yaw+(WP.swayX||0),0);}window._sky.position.copy(cam.position);
+  else{pl.lookYaw=0;const dip=luovutus>0?0.32*Math.sin(Math.min(1,(0.7-luovutus)/0.7)*Math.PI):0;const tavoite=(pl.crouch?1.0:1.65)-dip;pl.eye=(pl.eye??1.65)+(tavoite-(pl.eye??1.65))*Math.min(1,dt*10);cam.position.set(pl.x,height(pl.x,pl.z)+pl.eye,pl.z);cam.rotation.set(pl.pitch+(WP.swayY||0),pl.yaw+(WP.swayX||0),0);}
+  if(syonti&&WL.yeti){const y=WL.yeti,gy=height(y.x,y.z);cam.position.set(y.x-Math.cos(y.heading)*6.5,gy+2.1,y.z-Math.sin(y.heading)*6.5);cam.lookAt(y.x,gy+1.35,y.z);}
+  window._sky.position.copy(cam.position);
   if(luovutus>0)luovutus=Math.max(0,luovutus-dt);if(vierasLuovutus>0)vierasLuovutus=Math.max(0,vierasLuovutus-dt);if(hyppyCd>0)hyppyCd-=dt;
   if(fsdValot.length){const vilkku=fsd.on&&((clock.elapsedTime*3)%1<0.5);for(const v of fsdValot){v.m.visible=fsd.on;v.l.intensity=vilkku?2.4:0;}}
   // tekoäly
@@ -878,14 +907,17 @@ function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),0
   const rideAt=slot=>{const q=car.cargo(slot);return{x:q.x,z:q.z,dir:car.heading};};
   if(dog.riding){const r=rideAt(0);dog.x=r.x;dog.z=r.z;dog.dir=r.dir;}
   const hirvet=WL.critters.filter(c=>c.kind==='hirvi');
-  if(!GUEST)dog.update(dt,{hares,critters:WL.critters,fetch:WL.birds.filter(b=>b.kind==='teeri'),player:P,players:{[ME]:P,...(NET?.last&&!GUEST?{v:{x:NET.last.x,z:NET.last.z}}:{})},obstacles:[bodyBox(car),poytaLaatikko(CABIN),pelinKoneLaatikko(CABIN)].filter(Boolean),puu:puuEdessa,lumi:lumiTila,ride:dog.riding?rideAt(0):null,hirvet});
-  if(NET?.peer){const gp=ME==='v'?P:(NET.last?{x:NET.last.x,z:NET.last.z}:P);terrier.update(dt,{player:gp,hares:[],obstacles:[bodyBox(car),poytaLaatikko(CABIN)],ride:terrier.riding?rideAt(1):null,hirvet});}
+  if(!GUEST)dog.update(dt,{hares,critters:WL.critters,fetch:WL.birds.filter(b=>b.kind==='teeri'),player:P,players:{[ME]:P,...(NET?.last&&!GUEST?{v:{x:NET.last.x,z:NET.last.z}}:{})},obstacles:[bodyBox(car),poytaLaatikko(CABIN),pelinKoneLaatikko(CABIN)].filter(Boolean),puu:puuEdessa,lumi:lumiTila,ride:dog.riding?rideAt(0):null,hirvet,yeti:WL.yeti});
+  if(NET?.peer){const gp=ME==='v'?P:(NET.last?{x:NET.last.x,z:NET.last.z}:P);terrier.update(dt,{player:gp,hares:[],obstacles:[bodyBox(car),poytaLaatikko(CABIN)],ride:terrier.riding?rideAt(1):null,hirvet,yeti:WL.yeti});}
   hare=dog.target||hare;const ajajat=[];if(!pl.inCar)ajajat.push({x:pl.x,z:pl.z,moving:!!(pl.moving||pl.revealT>0),crouch:!!pl.crouch,run:!!(keys.ShiftLeft&&pl.moving),id:ME});
   if(NET?.last&&!GUEST&&!NET.last.inCar)ajajat.push({x:NET.last.x,z:NET.last.z,moving:vierasVauhti>0.45,crouch:!!NET.last.crouch,run:vierasVauhti>3.2,id:NET.last.role||'v'});
   for(const h of hares){if(GUEST)break;h._acc=(h._acc||0)+dt;const d=Math.min(Math.hypot(h.x-P.x,h.z-P.z),Math.hypot(h.x-dog.x,h.z-dog.z));if(h!==dog.target&&h._acc<aiInterval(d))continue;h.update(Math.min(h._acc,0.25),{dog:dog.pos,player:P,playerMoving:!!(pl.moving||pl.revealT>0),hunters:ajajat,kello:lumiKello});h._acc=0;}
   WL.humans=[P,NET?.last&&{x:NET.last.x,z:NET.last.z}];
+  WL.pelaajat=[{id:ME,x:pl.x,z:pl.z,autossa:!!pl.inCar}];if(NET?.last)WL.pelaajat.push({id:NET.last.role||(ME==='h'?'v':'h'),x:NET.last.x,z:NET.last.z,autossa:!!NET.last.inCar});
+  WL.koirat=[dog.riding?null:{x:dog.x,z:dog.z},NET?.peer&&!terrier.riding?{x:terrier.x,z:terrier.z}:null].filter(Boolean);
   const koirat=[dog.riding?null:{x:dog.x,z:dog.z}];if(NET?.peer&&!terrier.riding)koirat.push({x:terrier.x,z:terrier.z});
   WL.update(dt,{t:clock.elapsedTime,player:P,dog:dog.pos,dogs:koirat.filter(Boolean),addTrack,vieras:GUEST});
+  paivitaSyonti(dt);
   if(hare.state===H.PAKO&&!hareFlushed){hareFlushed=true;play3d('sfx_janis_pakoloikka',{x:hare.x,y:height(hare.x,hare.z)+0.3,z:hare.z,gain:1,ref:5,max:400});}
   if(hare.veered&&pl.moving){hare.veered=false;}
   {const piirraVeri=e=>{const v=e&&e.veri;if(!v)return;let i=e._veriPiirto||0;while(i<v.length){const b=v[i++];addTrack('veri',{x:b.x,z:b.z,dir:(b.matka||0)*0.17,s:0.1+0.26*(b.s||1),synty:b.synty});}e._veriPiirto=i;if(e.blood)e.blood.length=0;};
@@ -898,7 +930,7 @@ function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),0
     else if(b.delivered&&!b._dropY){b._dropY=1;b.y=height(b.x,b.z);}
   hares.forEach((h,k)=>{const laji=h.laji==='kettu'?'kettu':'janis';while(hn[k]<h.trail.length)addTrack(laji,h.trail[hn[k]++]);});while(dn<dog.trail.length){if(dn%2===0)addTrack('koira',dog.trail[dn]);dn++;}
   riistaSim(dt);
-  const tnow=clock.elapsedTime;hares.forEach((h,k)=>{const o=hareObjs[k];o.position.set(h.x,height(h.x,h.z),h.z);o.rotation.y=Math.PI/2-h.heading;o.rotation.z=h.alive?0:Math.PI/2;o.visible=!h.held;if(h.carried){const hn2=dogObj.userData.n,nd=hn2?.leuka||hn2?.paa;if(nd){nd.getWorldPosition(o.position);o.position.y-=0.12;}o.rotation.set(0,Math.PI-(dog.dir||0)+Math.PI/2,Math.PI/2);}V8.animHare(o.userData.n,{t:tnow,spd:h.alive?h.speed:0,lying:h.state===H.MAKUU||!!h.haavaMakuu});});
+  const tnow=clock.elapsedTime;hares.forEach((h,k)=>{const o=hareObjs[k];const nosto=h.nosto||0;o.position.set(h.x,height(h.x,h.z)+nosto*Math.max(0,(WL.ufo?.y||20)-height(h.x,h.z)),h.z);o.rotation.y=Math.PI/2-h.heading;o.rotation.z=h.alive?0:Math.PI/2;o.visible=!h.held&&!h.sade;if(h.carried){const hn2=dogObj.userData.n,nd=hn2?.leuka||hn2?.paa;if(nd){nd.getWorldPosition(o.position);o.position.y-=0.12;}o.rotation.set(0,Math.PI-(dog.dir||0)+Math.PI/2,Math.PI/2);}V8.animHare(o.userData.n,{t:tnow,spd:h.alive?h.speed:0,lying:h.state===H.MAKUU||!!h.haavaMakuu});});
   const dsp=Math.hypot(dog.x-(dog._px??dog.x),dog.z-(dog._pz??dog.z))/Math.max(dt,1e-3);dog._px=dog.x;dog._pz=dog.z;dogJaw=Math.max(0,dogJaw-dt*5);
   dogObj.position.set(dog.x,dog.riding?car.y+0.58:height(dog.x,dog.z),dog.z);dogObj.rotation.set(0,Math.PI-(dog.dir||0),0);V8.animDog(dogObj.userData.n,{t:tnow,spd:dog.riding?0:dsp,jaw:Math.sin(Math.min(1,dogJaw)*Math.PI),barking:dog.barking,sniff:dog.sniffing||dog.state===D.YOJALKI||dog.state===D.YLOSOTTO||dog.state===D.VERI,wag:!!dog.wag,sit:!!dog.riding,k:V8.DOG_K[DOGBREED]});
   terrierObj.visible=!!NET?.peer;if(terrierObj.visible){const ts=Math.hypot(terrier.x-(terrier._px??terrier.x),terrier.z-(terrier._pz??terrier.z))/Math.max(dt,1e-3);terrier._px=terrier.x;terrier._pz=terrier.z;

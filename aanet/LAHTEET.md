@@ -63,3 +63,20 @@ Tekijämaininnat pelin krediitteihin:
 - Metson soidin (amb_metso_1): "Auerhahn.ogg" by Jugrü (https://commons.wikimedia.org/wiki/File:Auerhahn.ogg), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), muokattu. CC BY-SA 3.0 edellyttää, että muokattu äänitiedosto jaetaan samalla tai yhteensopivalla lisenssillä.
 - Hirven askeleet lumessa (sfx_hirvi_askeleet_lumi_loop): "Walking through snow" by Lukas Beck (https://commons.wikimedia.org/wiki/File:Walking_through_snow.mp3), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), muokattu.
 - Hirven ynähdys (amb_hirvi_ynahdys_1) on CC0, joten mainintaa ei vaadita.
+
+## Lumihirviö ja ufo (15.12.2026)
+Kaikki tämän osion äänet on syntetisoitu itse numpylla ja scipylla (generoi_lumihirvio_ufo.py, kansiossa /workspace/jahti_aanet/lumihirvio_ufo/). Ulkoisia äänitteitä tai sämplejä ei käytetty. FluidSynthiä ei ollut tällä kertaa asennettuna, joten myös musiikki on numpy-synteesiä. Normalisointi tehtiin ffmpegillä (loudnorm-mittaus ja vahvistus, tarvittaessa kevyt kompressointi ja rajoitin), ja tiedostot ovat 44,1 kHz stereota (.ogg libvorbis q5 ja .mp3 160k).
+
+| Pelin tiedosto | Lähde | Lisenssi | Sisältö ja käsittely |
+|---|---|---|---|
+| amb_lumihirvio_murina_1, amb_lumihirvio_murina_2 | itse syntetisoitu | ei lisenssirajoitusta | kaukaa kuuluva matala karhea murina (perustaajuus noin 42 Hz ja 50 Hz), yläpäästösuodatus pois yli 1,4 kHz, kaiku; 2,6 s ja 2,2 s, noin -22 LUFS |
+| sfx_lumihirvio_karjaisu | itse syntetisoitu | ei lisenssirajoitusta | nouseva ja lopussa laskeva karhea karjaisu, säröä ja metsän kaiku, 2,1 s, noin -16 LUFS |
+| sfx_lumihirvio_askeleet_loop | itse syntetisoitu | ei lisenssirajoitusta | 8 raskasta askelta 0,36 s välein: matala tömähdys, lumen narskunta ja pöllähdys; saumaton 2,88 s loop (häntä kierretty alkuun), noin -16 LUFS |
+| sfx_lumihirvio_syo | itse syntetisoitu | ei lisenssirajoitusta | imaisu, nielaisu, kaksi maiskautusta ja kupliva röyhtäisy, 2,6 s, noin -16 LUFS |
+| sfx_lumihirvio_kuolema | itse syntetisoitu | ei lisenssirajoitusta | laskeva, lopussa kurlaava ja katkeileva voihkaisu sekä kaatumisen tömähdys, 2,6 s, noin -16 LUFS |
+| musiikki_lumihirvio_jahti_loop | itse sävelletty ja syntetisoitu | ei lisenssirajoitusta | 150 BPM, 16 tahtia, d-molli (i–VI–VII–i): särötetty basso-ostinato, puhallinsoinnut, kellomainen leikillinen aihe, kick, snare, hi-hat ja tom-fillit; saumaton 25,6 s loop (häntä kierretty alkuun), noin -16 LUFS |
+| sfx_ufo_humina_loop | itse syntetisoitu | ei lisenssirajoitusta | sci-fi-humina: matalat sinisävelet, FM-huojunta, tremolo ja rengasmoduloitu surina; taajuudet sovitettu kokonaisiksi jaksoiksi loopin pituuteen; kanavat identtiset (3D-käyttö), saumaton 4,0 s loop, noin -18 LUFS |
+| sfx_ufo_sade | itse syntetisoitu | ei lisenssirajoitusta | nouseva (noin 2,2 oktaavia) kimaltava sointi ja imevä kohina, 2,6 s, noin -16 LUFS |
+| amb_alien_puhe_1, amb_alien_puhe_2 | itse syntetisoitu | ei lisenssirajoitusta | formanttisynteesillä tehdyt hölynpölytavut (esim. ko-zi-a-tu-ke), pitch-siirto ylös, ringmodulaatio 47 Hz ja 113 Hz, kaksoisääni ja lyhyt kaiku; 1,12 s ja 1,30 s, noin -20 LUFS |
+
+Tekijämaininnat: tämän osion äänet ovat kokonaan itse tehtyjä, joten ne eivät vaadi tekijämainintaa.
