@@ -1,4 +1,5 @@
-// Taukovalikon grafiikka ja äänet. Laatutaso pysyy avaimessa jahti_laatu.
+// Taukovalikon grafiikka ja äänet, sekä aloitusruudun ajankohta. Laatutaso pysyy avaimessa jahti_laatu.
+import { kelpoVuorokausi, VUOROKAUSI_OLETUS } from './vuorokausi.js';
 export const AVAIN = 'jahti_asetukset';
 export const LAATU_AVAIN = 'jahti_laatu';
 export const LAATU_KERTA = 'jahti_laatu_photo';
@@ -12,7 +13,7 @@ export const NAKYVYYS = [
 ];
 
 export function oletusAsetukset() {
-  return { res: RES_SKAALA.length - 1, naky: NAKYVYYS.length - 1, fps: false, yleinen: 1, radio: 1, puhe: 1 };
+  return { res: RES_SKAALA.length - 1, naky: NAKYVYYS.length - 1, fps: false, yleinen: 1, radio: 1, puhe: 1, vuorokausi: VUOROKAUSI_OLETUS };
 }
 
 // Kerran tässä versiossa: automaattipudotuksen tallentama matalampi taso nollataan Photo realisticiin.
@@ -43,6 +44,7 @@ export function puhdistaAsetukset(j) {
   o.yleinen = nollaYksi(j.yleinen, 1);
   o.radio = nollaYksi(j.radio, 1);
   o.puhe = nollaYksi(j.puhe, 1);
+  o.vuorokausi = kelpoVuorokausi(j.vuorokausi);
   return o;
 }
 

@@ -4,6 +4,7 @@ import { haukkuTila } from './haukku.js';
 import { hajunArvo, katkoKerroin, jalkiIka } from './lumi.js';
 import { clampB } from './bounds.js';
 import { BUILDINGS, YARD_POLYS, farmFootprints } from './world.js';
+import { hirviLahin, hirviAjoAlkaa, hirviAjoLoppuu, HIRVI_PALUU_M } from './hirvi.js';
 export const HEAR_CMD=150, IGNORE_AJO=0.7, SCENT_R=4;
 // Rakennukset (OSM-talot ja pihan mökki, tynnyrisauna, L-navetta) ja valinnaiset laatikkoesteet (Vitara). Sama polygoni kuin auton inBuilding.
 const LOOK=3.6;
@@ -69,7 +70,7 @@ export function nakoEsteetta(x0,z0,x1,z1,puu){
   const n=Math.max(1,Math.ceil(L/4));
   for(let i=1;i<n;i++){const t=i/n,x=x0+dx*t,z=z0+dz*t;if(solidAt(x,z)!==null)return false;if(typeof puu==='function'&&puu(x,z))return false;}
   return true;}
-export const D = { NARUSSA:'narussa', TANNE:'tänne', SEURAA:'seuraa', TAALLA:'täällä', HAKU:'haku', YOJALKI:'yöjälki', YLOSOTTO:'ylösotto', AJO:'ajo', HUKKA:'hukka', PALUU:'paluu', NOUTO:'nouto', KANTO:'kanto', VERI:'verijäljellä' };
+export const D = { NARUSSA:'narussa', TANNE:'tänne', SEURAA:'seuraa', TAALLA:'täällä', HAKU:'haku', YOJALKI:'yöjälki', YLOSOTTO:'ylösotto', AJO:'ajo', HUKKA:'hukka', PALUU:'paluu', NOUTO:'nouto', KANTO:'kanto', VERI:'verijäljellä', HIRVI:'hirvi' };
 export const CATCH_R=1.0, FETCH_R=150;
 export class Dog {
   constructor({x=0,z=0,leashed=false,seed=2,speed=4.2,hukkaChance=1,riding=false}={}){
@@ -110,8 +111,25 @@ export class Dog {
     const L=score(-1),R=score(1);return L>=R?-1:1;}
   get leashed(){return this.state===D.NARUSSA;}
   // komennot: 'irti' | 'kiinni' | 'tanne' | 'seuraa' | 'etsi'. Palauttaa {ok, syy}
+  _hirviLoppu(){this.hirvi=null;this._hirviSisalla=false;this._hirviJaahy=12;if(this.state===D.HIRVI)this._haku();}
+  _hirviKokeile(hirvet,dt){
+    if(this._hirviJaahy>0)this._hirviJaahy-=dt;
+    if(this.leashed||this.riding||this.state===D.HIRVI||this._hirviJaahy>0)return;
+    if(![D.HAKU,D.PALUU,D.AJO,D.HUKKA,D.YOJALKI,D.YLOSOTTO,D.SEURAA].includes(this.state))return;
+    const l=hirviLahin(this,hirvet);
+    if(!l){this._hirviSisalla=false;return;}
+    if(this._hirviSisalla){this._hirviKello=(this._hirviKello||0)-dt;if(this._hirviKello>0)return;}
+    this._hirviSisalla=true;this._hirviKello=2.5;
+    if(!hirviAjoAlkaa({irti:true,etaisyys:l.etaisyys,arpa:this.rand()}))return;
+    this.state=D.HIRVI;this.hirvi=l.hirvi;this.target=null;this.t=0;}
   command(cmd,player,hare){
     const d=Math.hypot(player.x-this.x,player.z-this.z);
+    if(this.state===D.HIRVI){
+      const loppu=hirviAjoLoppuu({etaisyysKoiraan:d,komento:cmd,kuuluvuus:d});
+      if(loppu==='tanne'){this._hirviLoppu();this.state=D.TANNE;this.t=0;return{ok:true};}
+      if(loppu==='lahella')this._hirviLoppu();
+      else{if(d>HEAR_CMD)return{ok:false,syy:'Koira ei kuule'};return{ok:false,syy:'Koira hirven perässä'};}
+    }
     if(cmd==='kiinni'){ if(d>3)return{ok:false,syy:'Koira liian kaukana'}; this.state=D.NARUSSA;this.t=0;return{ok:true}; }
     if(cmd==='irti'){ if(this.state!==D.NARUSSA)return{ok:false,syy:'Koira ei ole narussa'}; this.kyytiNaru=false; this._haku(); return{ok:true}; }
     if(this.state===D.NARUSSA)return{ok:false,syy:'Koira on narussa'};
@@ -153,9 +171,10 @@ export class Dog {
   _jalkiEdessa(tr){if(!tr)return false;const alku=(this.hukkaIdx??this.idx)+1;let best=null,bd=SCENT_R;
     for(let i=alku;i<tr.length;i++){if(hajuHeikko(tr[i],this.lumi))continue;const d=Math.hypot(tr[i].x-this.x,tr[i].z-this.z);if(d<bd){bd=d;best=i;}}
     if(best==null)return false;this.state=D.AJO;this.idx=best;this.t=0;return true;}
-  update(dt,{hare,hares,critters,player,players,fetch=[],obstacles,ride,puu,lumi}={}){
+  update(dt,{hare,hares,critters,player,players,fetch=[],obstacles,ride,puu,lumi,hirvet=[]}={}){
     this.t+=dt;this.obstacles=obstacles||null;this.barking=false;this.sniffing=false;this.wag=false;this.lumi=lumi||null;this._nakoEta=0;this._puu=puu;
     if(this.riding){if(ride){this.x=ride.x;this.z=ride.z;if(ride.dir!=null)this.dir=ride.dir;}return;}
+    this._hirviKokeile(hirvet,dt);
     const hs=hares||[hare];
     const veriLista=hs.concat(critters||[]);
     // kaatunut, noutamaton jänis lähellä -> nouto. Haavaan kuollutta ei noudeta saaliiksi.
@@ -239,6 +258,13 @@ export class Dog {
         const o=(players&&hare.owner!=null&&players[hare.owner])||player;hare.x=this.x;hare.z=this.z;
         if(this._go(o.x,o.z,dt,this.speed*0.9,true)<1.6){hare.carried=false;hare.delivered=true;hare.x=this.x+Math.cos(this.dir||0)*0.4;hare.z=this.z+Math.sin(this.dir||0)*0.4;this.delivered=(this.delivered||0)+1;this.state=D.TANNE;this.t=0;this.target=null;}
         break;}
+      case D.HIRVI:{
+        const h=this.hirvi;
+        if(!h||h.alive===false){this._hirviLoppu();break;}
+        if(player&&Math.hypot(player.x-this.x,player.z-this.z)<=HIRVI_PALUU_M){this._hirviLoppu();break;}
+        const ed=Math.hypot(h.x-this.x,h.z-this.z);
+        if(ed>4)this._go(h.x,h.z,dt,this.speed*1.05);else this.dir=Math.atan2(h.x-this.x,-(h.z-this.z));
+        break;}
       case D.HUKKA:{ // hiljaa. Kehät, sitten takaisin jäljelle. Ajoon vasta kun linja löytyy nenän edestä.
         this.sniffing=true;
         const tr=hare&&hare.trail;
@@ -250,7 +276,7 @@ export class Dog {
           this._go(tx,tz,dt);}
         break;}
     }
-    if(this._yritaNako(hs,puu))hare=this.target;
+    if(this.state!==D.HIRVI&&this._yritaNako(hs,puu))hare=this.target;
     const ht=hare?Math.hypot((hare.x??0)-this.x,(hare.z??0)-this.z):1e9;
     this.haukku=this.state===D.VERI&&this.haavakko?'seisonta':haukkuTila(this.state,ht,!!(hare&&hare.alive));
     if(this.haukku==='jalki'||this.haukku==='nako'||this.haukku==='seisonta')this.barking=true;

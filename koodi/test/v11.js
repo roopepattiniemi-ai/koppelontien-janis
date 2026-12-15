@@ -668,16 +668,16 @@ t('uusi jahti: isäntä käynnistää, pöytälehti ei näytä nappeja', () => {
 });
 t('versio: package.json, teksti ja /versio', () => {
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.version, '1.4');
+  assert.equal(pkg.version, '1.8');
   assert.equal(VERSIO, pkg.version);
-  assert.equal(PAIVA, '24.10.2026');
-  assert.equal(versioTeksti(''), 'v1.4 – 24.10.2026');
-  assert.equal(versioTeksti('AbC1234ffff'), 'v1.4 – 24.10.2026 · abc1234');
-  assert.equal(versioTeksti('ei-hash'), 'v1.4 – 24.10.2026');
+  assert.equal(PAIVA, '15.12.2026');
+  assert.equal(versioTeksti(''), 'v1.8 – 15.12.2026');
+  assert.equal(versioTeksti('AbC1234ffff'), 'v1.8 – 15.12.2026 · abc1234');
+  assert.equal(versioTeksti('ei-hash'), 'v1.8 – 15.12.2026');
   assert.equal(lueCommit({ RENDER_GIT_COMMIT: 'deadbee' }), 'deadbee');
   assert.equal(lueCommit({ GIT_COMMIT: '' }), lueCommit({}));
   const v = versioVastaus({ RENDER_GIT_COMMIT: 'cc71bf8aaaa' });
-  assert.equal(v.versio, '1.4'); assert.equal(v.commit, 'cc71bf8'); assert.equal(v.teksti, 'v1.4 – 24.10.2026 · cc71bf8');
+  assert.equal(v.versio, '1.8'); assert.equal(v.commit, 'cc71bf8'); assert.equal(v.teksti, 'v1.8 – 15.12.2026 · cc71bf8');
   const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
   assert.match(src, /\/versio/); assert.match(src, /versioVastaus/);
   const al = fs.readFileSync(new URL('../public/aloitus.js', import.meta.url), 'utf8');
