@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { PELLETS } from '../logic/shot.js';
 import { Lumihirvio, lumihirvioOsuma, lumihirvioPaikka, taysiPaa, syontiLoppu, OTSIKKO_KAATO, OTSIKKO_SYONTI, SYONTI_NAPIT, YETI_MAARA, AJO_LUOVUTUS_S, AJO_KARKI_M } from '../logic/lumihirvio.js';
 import { Ufo, ufoAlku, ufoSadeArpa, UFO_MAARA, SADE_TN } from '../logic/ufo.js';
+import { Hirvi, HIRVI_PELKO, HIRVI_KATSO, HIRVI_LAUKAUS } from '../logic/hirvi.js';
+import { judgeShot } from '../logic/rules.js';
+import { PISTE, yhteenveto } from '../logic/lopetus.js';
+import { lisaa, lataa } from '../logic/paivakirja.js';
 
 let n = 0;
 const t = (name, f) => { f(); n++; console.log('ok', name); };
@@ -99,6 +103,46 @@ t('yksi lumihirviö ja yksi ufo, sama siemen sama paikka', () => {
   assert.ok(osumia > 0 && osumia < 80 * (SADE_TN + 0.2), 'säde on harvinainen, ' + osumia);
   const u = new Ufo({ ...u1, seed: 11 });
   assert.equal(u.vaihe, 'lento');
+});
+
+t('hirvi ja metso ovat saalista molemmilla aseilla, hirvi pakenee', () => {
+  for (const ase of ['kivaari', 'haulikko']) {
+    assert.deepEqual(judgeShot('hirvi', ase), { saalis: true, huomautus: null });
+    assert.deepEqual(judgeShot('metso', ase), { saalis: true, huomautus: null });
+  }
+  assert.ok(PISTE.hirvi > PISTE.peura && PISTE.hirvi > PISTE.lumihirvio);
+  assert.ok(PISTE.metso >= PISTE.teeri && PISTE.metso <= PISTE.teeri + 4);
+  const h = new Hirvi({ x: 0, z: 0, seed: 3 });
+  h.update(0.2, { threats: [{ x: 36, z: 0 }] });
+  assert.equal(h.state, 'katsoo');
+  assert.equal(h.speed, 0);
+  h.update(2, { threats: [{ x: 36, z: 0 }] });
+  assert.equal(h.state, 'pakenee');
+  const x0 = h.x;
+  h.update(0.4, { threats: [{ x: 36, z: 0 }] });
+  assert.ok(h.x < x0, 'pakenee poispäin');
+  const lahella = new Hirvi({ x: 0, z: 0, seed: 4 });
+  lahella.update(0.2, { threats: [{ x: HIRVI_PELKO - 2, z: 0 }] });
+  assert.equal(lahella.state, 'pakenee');
+  const kaukana = new Hirvi({ x: 0, z: 0, seed: 5 });
+  kaukana.update(0.3, { threats: [{ x: HIRVI_KATSO + 8, z: 0 }] });
+  assert.equal(kaukana.state, 'vaeltaa');
+  const ammuttu = new Hirvi({ x: 0, z: 0, seed: 6 });
+  ammuttu.savyke({ x: HIRVI_LAUKAUS - 5, z: 0 });
+  assert.equal(ammuttu.state, 'katsoo');
+  ammuttu.savyke({ x: 8, z: 0 });
+  assert.equal(ammuttu.state, 'pakenee');
+  ammuttu.shoot();
+  assert.equal(ammuttu.alive, false);
+  assert.equal(ammuttu.state, 'kuollut');
+  const y = yhteenveto({ elaimet: [{ kind: 'hirvi', alive: false, owner: 'h' }, { kind: 'metso', alive: false, owner: 'h' }] });
+  assert.equal(y.pelaajat.h.hirvi, 1);
+  assert.equal(y.pelaajat.h.metso, 1);
+  assert.equal(y.pelaajat.h.pisteet, PISTE.hirvi + PISTE.metso);
+  const mem = { m: {}, getItem(k) { return this.m[k] ?? null; }, setItem(k, v) { this.m[k] = String(v); } };
+  assert.equal(lisaa(mem, { laji: 'hirvi', paiva: '2026-12-16', matka: 40, osumat: 1, pisteet: PISTE.hirvi, ampuja: 'h', jahti: 't' }).laji, 'hirvi');
+  assert.equal(lisaa(mem, { laji: 'metso', paiva: '2026-12-16', matka: 12, osumat: 4, pisteet: PISTE.metso, ampuja: 'h', jahti: 't' }).laji, 'metso');
+  assert.equal(lataa(mem).length, 2);
 });
 
 console.log(n + ' v1.9-testiä ok');
