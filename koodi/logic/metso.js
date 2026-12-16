@@ -1,4 +1,5 @@
-// Metso ei ole riistaa. Pelaaja tai koira noin 15 m päässä pudottaa sen lentoon.
+// Metso on riistaa. Pelaaja tai koira noin 15 m päässä pudottaa sen lentoon.
+// Kivääri ja haulikko kaatavat sen maassa ja lennossa.
 export const METSO_FLUSH = 15;
 
 export function metsoPyrahtaa(lintu, uhkat, raja = METSO_FLUSH) {

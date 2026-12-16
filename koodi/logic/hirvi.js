@@ -1,4 +1,6 @@
-// Hirvi vaeltaa hitaasti ja ylittää joskus Koppelontien. Ei ole riistaa.
+// Hirvi vaeltaa hitaasti ja ylittää joskus Koppelontien. Se on riistaa:
+// kivääri ja haulikko kaatavat. Lähellä (noin 30 m) se pakenee heti, 30–42 m
+// se katsoo ensin kuten metsäkauris. Lähellä ammuttu laukaus karkottaa sen.
 // Irti oleva koira voi lähteä hirven perään ~40 m sisältä. Takaisin, kun pelaaja on ~30 m
 // päässä tai kutsuu "tänne" komentokuuluvuuden (GPS-hukka, 150 m) sisältä.
 import { mulberry32 } from './rng.js';
@@ -9,6 +11,10 @@ export const HIRVI_PALUU_M = 30;
 export const HIRVI_KUULU = 150;
 export const HIRVI_TN = 0.35;
 export const HIRVI_ESTE = 2.8;
+export const HIRVI_PELKO = 32;
+export const HIRVI_KATSO = 42;
+export const HIRVI_LAUKAUS = 55;
+export const HIRVI_JUOKSU = 8.2;
 
 export function hirviLahin(koira, hirvet, max = HIRVI_AJO_M) {
   let best = null, bd = max;
@@ -78,10 +84,50 @@ export class Hirvi {
     this.kohde = null;
     this.sndT = 8 + this.rand() * 20;
   }
-  update(dt, { ok = () => true, vieras = false, tiePts = null } = {}) {
+  shoot() { this.alive = false; this.speed = 0; this.state = 'kuollut'; this.kohde = null; }
+  savyke(from) {
+    if (!this.alive || this.state === 'pakenee' || this.state === 'kuollut') return;
+    this.kohde = null;
+    const d = from ? Math.hypot(from.x - this.x, from.z - this.z) : 0;
+    if (d > HIRVI_PELKO) {
+      this.state = 'katsoo'; this.katso = 1.1; this.speed = 0;
+      this.heading = Math.atan2(from.z - this.z, from.x - this.x);
+    } else {
+      this.state = 'pakenee'; this.t = 0; this.fled = true;
+      if (from) this.heading = Math.atan2(this.z - from.z, this.x - from.x);
+    }
+  }
+  _lahinUhka(threats) {
+    let near = null, nd = 1e9;
+    for (const p of threats || []) {
+      if (!p) continue;
+      const d = Math.hypot(p.x - this.x, p.z - this.z);
+      if (d < nd) { nd = d; near = p; }
+    }
+    return { near, nd };
+  }
+  update(dt, { ok = () => true, vieras = false, tiePts = null, threats = [] } = {}) {
     if (vieras || !this.alive) return;
     this.t += dt;
-    if (this.kohde) {
+    const { near, nd } = this._lahinUhka(threats);
+    if (this.state === 'katsoo') {
+      this.speed = 0; this.kohde = null;
+      if (near) this.heading = Math.atan2(near.z - this.z, near.x - this.x);
+      if (near && nd < HIRVI_PELKO) { this.state = 'pakenee'; this.t = 0; this.fled = true; }
+      else if ((this.katso -= dt) <= 0) { this.state = 'pakenee'; this.t = 0; this.fled = true; }
+    } else if (this.state !== 'pakenee' && near && nd <= HIRVI_KATSO && nd >= HIRVI_PELKO) {
+      this.state = 'katsoo'; this.katso = 1 + this.rand() * 0.6; this.speed = 0; this.kohde = null; this.t = 0;
+      this.heading = Math.atan2(near.z - this.z, near.x - this.x);
+    } else if (this.state !== 'pakenee' && near && nd < HIRVI_PELKO) {
+      this.state = 'pakenee'; this.t = 0; this.fled = true; this.kohde = null;
+    }
+    if (this.state === 'pakenee') {
+      this.kohde = null; this.speed = HIRVI_JUOKSU;
+      if (near) this.heading = Math.atan2(this.z - near.z, this.x - near.x) + Math.sin(this.t * 0.7) * 0.2;
+      if (this.t > 7 && nd > HIRVI_KATSO + 30) { this.state = 'vaeltaa'; this.t = 0; this.home = { x: this.x, z: this.z }; this.pause = 2; this.speed = 0; }
+    } else if (this.state === 'katsoo') {
+      this.speed = 0;
+    } else if (this.kohde) {
       const dx = this.kohde.x - this.x, dz = this.kohde.z - this.z, d = Math.hypot(dx, dz);
       if (d < 2.5) { this.kohde = null; this.pause = 4 + this.rand() * 6; this.speed = 0; }
       else { this.heading = Math.atan2(dz, dx); this.speed = 0.72; }
